@@ -89,7 +89,8 @@ beforeEach(() => {
   Object.keys(handlers).forEach((k) => delete handlers[k])
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await vi.dynamicImportSettled() // force-logout imports must finish before environment teardown.
   document.body.innerHTML = ''
 })
 

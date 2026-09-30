@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { setTimeout } from 'node:timers/promises'
 
 /**
  * 三个 spec 共用的登录与「进哪个应用」。
@@ -16,6 +17,24 @@ export const ADMIN_PASSWORD = process.env.TENON_E2E_PASSWORD ?? 'Aa123456'
 /** 内置「系统」应用的标题——`/workbench` 与 `/system/*` 都挂在它下面。 */
 export const SYSTEM_APP = /^系统$|^System$/
 
+export async function reauthenticate(request: APIRequestContext, token: string, password: string, base = '') {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await request.post(`${base}/api/v1/auth/reauth`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { method: 'password', password },
+    })
+    const result = await response.json()
+    if (response.status() !== 429 || attempt === 2) {
+      expect(result.code, 'Real session-bound reauthentication must succeed').toBe(0)
+      return
+    }
+    const seconds = result.args?.retryAfterSeconds ?? 60
+    expect(seconds).toBeGreaterThanOrEqual(0)
+    expect(seconds).toBeLessThanOrEqual(60)
+    await setTimeout((seconds + 1) * 1000)
+  }
+}
+
 /** 登录。验证码若开着,直接从内联 SVG 的 <text> 里抠字符——SvgCaptchaProvider 自己就说了"防人不防机"。 */
 export async function login(page: Page, account = ADMIN_ACCOUNT, password = ADMIN_PASSWORD) {
   await page.goto('/login')
@@ -28,8 +47,22 @@ export async function login(page: Page, account = ADMIN_ACCOUNT, password = ADMI
     await page.getByPlaceholder(/验证码|captcha/i).fill(code)
   }
 
-  await page.locator('button.hero-btn').click()
+  let result
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const authenticated = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/login') && r.request().method() === 'POST')
+    await page.locator('button.hero-btn').click()
+    const response = await authenticated
+    result = await response.json()
+    if (response.status() !== 429 || attempt === 2) break
+    const seconds = result.args?.retryAfterSeconds ?? 60
+    expect(seconds).toBeLessThanOrEqual(60)
+    await page.waitForTimeout((seconds + 1) * 1000) // Honor Retry-After; never disable the limiter.
+  }
+  expect(result.code, 'Real HTTP password login must succeed').toBe(0)
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 })
+  if (account === ADMIN_ACCOUNT) {
+    await reauthenticate(page.request, result.data.accessToken, password)
+  }
 }
 
 /**

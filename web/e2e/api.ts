@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { ADMIN_ACCOUNT, ADMIN_PASSWORD } from './helpers'
+import { ADMIN_ACCOUNT, ADMIN_PASSWORD, reauthenticate } from './helpers'
 
 /** Set by playwright.config.ts to the unique host URL for this run. */
 const apiBase = () => process.env.TENON_E2E_API_BASE ?? 'http://127.0.0.1:5101'
@@ -22,6 +22,7 @@ export async function apiAdminToken(request: APIRequestContext): Promise<string>
   if (env.code !== 0 || !env.data?.accessToken) {
     throw new Error(`admin login failed: code=${env.code} msg=${env.msg}`)
   }
+  await reauthenticate(request, env.data.accessToken, ADMIN_PASSWORD, apiBase())
   return env.data.accessToken
 }
 

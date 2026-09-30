@@ -11,13 +11,13 @@ test('工作台:四个数字来自接口,趋势图横轴是最近 7 天真实日
   // module-switch 那条用例会改它),所以这里显式进「系统」,不靠登录后碰巧落对地方。
   await login(page)
   await enterApp(page, SYSTEM_APP)
+  await page.waitForLoadState('networkidle') // Do not capture a response from the portal's previous document.
 
   // 接口的真值先抓在手里,再拿去和页面上渲染出来的比对
-  const [res] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/api/v1/dashboard/summary') && r.status() === 200),
+  const [data] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/v1/dashboard/summary') && r.status() === 200).then(async r => (await r.json()).data),
     page.goto('/workbench'),
   ])
-  const data = (await res.json()).data
 
   const cards = page.locator('.stat-val')
   await expect(cards).toHaveCount(4)

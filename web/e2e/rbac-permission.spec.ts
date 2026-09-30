@@ -159,8 +159,10 @@ test.describe('RBAC 权限', () => {
 
     // ③ 保存
     const confirmBtn = picker.locator('button').filter({ hasText: /确定|Confirm/ })
+    const saved = page.waitForResponse(r => r.url().includes('/sys/role/users') && r.request().method() === 'PUT')
     await confirmBtn.click()
-    await expect(page.locator('.n-message')).toBeVisible({ timeout: 5_000 })
+    expect((await (await saved).json()).code).toBe(0)
+    await expect(page.locator('.n-message').filter({ hasText: /用户授权已保存|User grants saved/ }).last()).toBeVisible()
     await page.waitForTimeout(1000)
 
     // ④ 重新打开验证回显
@@ -179,7 +181,9 @@ test.describe('RBAC 权限', () => {
     await adminItem.locator('button').click()
     await expect(picker2.locator('.selected-item')).toHaveCount(initialCount, { timeout: 3_000 })
     const confirmBtn2 = picker2.locator('button').filter({ hasText: /确定|Confirm/ })
+    const restored = page.waitForResponse(r => r.url().includes('/sys/role/users') && r.request().method() === 'PUT')
     await confirmBtn2.click()
-    await expect(page.locator('.n-message')).toBeVisible({ timeout: 5_000 })
+    expect((await (await restored).json()).code).toBe(0)
+    await expect(page.locator('.n-message').filter({ hasText: /用户授权已保存|User grants saved/ }).last()).toBeVisible()
   })
 })
