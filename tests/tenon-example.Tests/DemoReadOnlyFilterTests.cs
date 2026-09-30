@@ -25,6 +25,7 @@ public class DemoReadOnlyFilterTests
 
     [Theory]
     [InlineData("GET", "/api/v1/biz/customer/page")]
+    [InlineData("GET", "/api/v1/workflow/task/todo")]
     [InlineData("HEAD", "/api/v1/sys/user/page")]
     [InlineData("OPTIONS", "/api/v1/sys/user")]
     [InlineData("POST", "/api/v1/auth/login")]
@@ -42,6 +43,11 @@ public class DemoReadOnlyFilterTests
     [InlineData("POST", "/api/v1/sys/file/upload")]   // 传文件
     [InlineData("PUT", "/api/v1/biz/customer/1")]     // 改客户
     [InlineData("POST", "/api/v1/biz/customer/add")]  // 建客户
+    [InlineData("POST", "/api/v1/workflow/definition/add")]
+    [InlineData("POST", "/api/v1/workflow/definition/publish")]
+    [InlineData("POST", "/api/v1/workflow/instance/start")]
+    [InlineData("POST", "/api/v1/workflow/task/approve")]
+    [InlineData("POST", "/api/v1/workflow/task/reject")]
     public void Rejects_every_other_write(string method, string path)
     {
         var result = Assert.IsType<ObjectResult>(Run(method, path).Result);

@@ -7,6 +7,8 @@ using TenonAdmin.AspNetCore;
 using TenonAdmin.Core;
 using TenonAdmin.Services;
 using TenonAdmin.SqlSugar;
+using TenonAdmin.Excel;
+using TenonAdmin.Workflow;
 using tenon_example.Modules.Crm;
 using tenon_example.Modules.Crm.Seeds;
 
@@ -31,7 +33,13 @@ public class CrmSeedIdempotencyTests
             new("TenonAdmin:Database:DbType", "Sqlite"),
             new("TenonAdmin:Database:ConnectionString", connectionString),
         ]);
-        builder.Services.AddTenonAdmin(builder.Configuration, o => o.ApplicationAssemblies.Add(typeof(Customer).Assembly));
+        builder.Services.AddTenonAdminExcel();
+        builder.Services.AddTenonAdminWorkflow(builder.Configuration);
+        builder.Services.AddTenonAdmin(builder.Configuration, o =>
+        {
+            o.ApplicationAssemblies.Add(typeof(Customer).Assembly);
+            o.UseWorkflow();
+        });
         builder.Services.AddScoped<ICustomerService, CustomerService>();
 
         // AddTenonAdmin 把 IDataScopeContext 换成 HttpContextDataScopeContext(挂 HttpContext.Items)——
@@ -68,6 +76,25 @@ public class CrmSeedIdempotencyTests
         var roleCount = await sp.GetRequiredService<IRepository<SysRole>>().AsQueryable().CountAsync();
         var userCount = await sp.GetRequiredService<IRepository<SysUser>>().AsQueryable().CountAsync();
         var roleMenuCount = await sp.GetRequiredService<IRepository<SysRoleMenu>>().AsQueryable().CountAsync();
+        var db = sp.GetRequiredService<ISqlSugarClient>();
+        Assert.True(db.DbMaintenance.IsAnyTable("wf_instance", false));
+        Assert.True(db.DbMaintenance.IsAnyTable("wf_task", false));
+        Assert.Equal(1, await db.Queryable<SysModule>().CountAsync(m => m.Id == 1000 && m.Code == "crm"));
+        var workflowMenus = await db.Queryable<SysMenu>().Where(m => m.Id >= 48000 && m.Id < 48100).ToListAsync();
+        Assert.Equal(32, workflowMenus.Count);
+        Assert.Contains(workflowMenus, m => m.Id == 48000 && m.ModuleId == 1);
+        Assert.Contains(workflowMenus, m => m.Id == 48050 && m.ModuleId == 2);
+        Assert.Contains(workflowMenus, m => m.Id == 48003 && m.Permission == "GET:/api/v1/workflow/definition/{id:long}");
+        Assert.Contains(workflowMenus, m => m.Id == 48004 && m.Permission == "GET:/api/v1/workflow/definition/versions/{id:long}");
+        Assert.Contains(workflowMenus, m => m.Id == 48009 && m.Permission == "DELETE:/api/v1/workflow/definition/{id:long}");
+        Assert.Contains(workflowMenus, m => m.Id == 48042 && m.Permission == "POST:/api/v1/workflow/outbox/{id:long}/replay");
+        Assert.Equal(0, await db.Queryable<SysRoleMenu>().CountAsync(m => m.RoleId >= 1000 && m.RoleId <= 1002 && m.MenuId >= 48000 && m.MenuId < 48100));
+        var delivery = await sp.GetRequiredService<IWfOutboxTransport>().DispatchAsync(new WfOutboxMessage
+        {
+            Id = 1, ExecutionId = 1, MessageType = "local-check", MessageKey = "local-check", AttemptCount = 1,
+        }, CancellationToken.None);
+        Assert.Equal(WfOutboxDispatchOutcome.TerminalFailure, delivery.Type);
+        Assert.Equal(48047, delivery.ErrorCode);
         var customerCount = await sp.GetRequiredService<IRepository<Customer>>().AsQueryable().CountAsync();
         var hqUser = await sp.GetRequiredService<IRepository<SysUser>>().GetByIdAsync(CrmUserSeed.HqAdminUserId);
 
