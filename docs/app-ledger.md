@@ -2,10 +2,10 @@
 
 ## Provenance
 
-- Stable package release: `0.6.0` (`TenonAdmin` + `TenonAdmin.Excel`)
-- TenonAdmin source: tag `v0.6.0`
-- Backend template: `TenonAdmin.Templates@0.6.0`
-- Frontend source: `Tenon-Net/TenonAdmin/web#v0.6.0`
+- Stable package release: `0.7.1` (`TenonAdmin` + `TenonAdmin.Excel` + `TenonAdmin.Workflow`), locally validated and authorized for local `dev` integration; live deployment unchanged
+- TenonAdmin source: tag `v0.7.1`, commit `e0e6e8fb2d699a9f573e218d1c6b3ecc3baff6fc`
+- README bootstrap template artifact: `TenonAdmin.Templates@0.7.1` (verified NuGet metadata; not a runtime dependency)
+- Frontend base: `Tenon-Net/TenonAdmin/web#v0.6.0` (`c7da8a0cb1a92e04aecba370371e65b746a0dc7f`); Workflow and required shared deltas migrated from fixed `v0.7.0`, then the exact `v0.7.1` definition permission delta; CRM/login/brand/proxy/tooling retained
 
 P0 was first validated against `0.3.0`; later bumps: [v0.3.1](v0.3.1-revalidation.md), [v0.3.2](v0.3.2-upgrade.md), [v0.3.3](v0.3.3-upgrade.md), [v0.5.0](v0.5.0-upgrade.md) (Excel + customer import/export dry-run), **[v0.6.0](v0.6.0-upgrade.md)** (QA36 delegation, scoped user/org lists, job catalog, frontend re-extract).
 
@@ -99,3 +99,29 @@ Verified via Playwright against a fresh local seed: HQ admin's `/module` picker 
 ## Commit Policy
 
 Each completed task uses its own English conventional commit. This application keeps CRM business work local. A possible kernel or satellite-package improvement requires independently documented dogfood evidence; it is not authorized merely by this ledger.
+
+## 0.7.0 Consumer Upgrade And Workflow Validation
+
+Authorized scope: dependency upgrade and framework Workflow integration only. No customer-change approval, second consumer module, Integration package, AI provider, production writes or deployment. Historical P0 limits above do not remove the CRM already shipped. Global agent rules were not changed.
+
+- Baseline: fetched `origin/dev` = `2bf90a0d55d9c40936f2453ef66aa05eb1fc7627`; local branch `validate/tenonadmin-0.7.0`.
+- Core/Excel upgraded and CRM regressed before adding Workflow; all three packages pinned to stable `0.7.0`.
+- Existing CRM registrations, seed IDs/scopes, import dry-run, exports and `DemoReadOnlyFilter` retained. Workflow keeps framework menu IDs `48000..48099` and module ownership `1`/`2`; no trial-role grants added.
+- Vue workflow plus required public seams adopted from the exact tag; contract generated from this consumer host, not copied from MinimalHost.
+- Validation details, failures, boundaries and database upgrade steps: [0.7.0 upgrade record](upgrade-tenonadmin-0.7.0.md).
+- Backend: 32 tests passed; Vue: 202 unit tests passed. SQLite and isolated MySQL 8.0.46 fresh/old-data upgrade, CRM scopes, approve/reject, restart persistence and demo HTTP protection passed.
+- Browser: 17 passed / 1 failed. Ordinary employee start/approve/history and all nine menu components passed; the ordinary manager designer fails because published definition menu permissions use `{id}` but controller routes use `{id:long}`. HTTP detail/version reproduction also returns 403/41001. **Partially complete; not merge-ready.** No framework/security bypass was added; failing checks are retained.
+- At this historical validation gate, changes were local and uncommitted, not a pushed release or a live-demo upgrade. Customer-change approval remains the next separately authorized business task.
+
+## 0.7.1 Published Permission Fix Revalidation
+
+Continuation of the preceding local upgrade, not a production release. The 0.7.0
+403 remains a historical reproduced defect; current acceptance uses the published fix.
+
+- Branch `validate/tenonadmin-0.7.1`, same verified dev baseline `2bf90a0d55d9c40936f2453ef66aa05eb1fc7627`; prior local work and original `.omx/` retained.
+- Core/Excel/Workflow and all seven resolved TenonAdmin packages are exactly `0.7.1`; source `v0.7.1` / `e0e6e8fb2d699a9f573e218d1c6b3ecc3baff6fc`. Only the matching Vue definition/detail-delete permission checks changed beyond the preceding migration.
+- Existing ordinary manager grants survive SQLite 0.6.0/0.7.0 upgrades; detail/version reads now succeed, ungranted users remain denied. Approval/rejection history, pending tasks, CRM ID sets/scopes, custom menus/config/grants, import dry-run and demo protection retained across restart.
+- Local picker fixture corrected to actual scoped read grants instead of mistaken user-detail/org-create IDs; no public grants or product seeds changed. Notification unit teardown now awaits outstanding imports, retaining all assertions and unhandled-error checks.
+- Final commands, MySQL/browser acceptance, replica/seed/cache migration risks and boundaries: [0.7.1 revalidation](upgrade-tenonadmin-0.7.1.md).
+- Acceptance: 32 backend tests, 202 Vue tests, and **18/18 browser tests** passed. SQLite and independent MySQL 8.0.46 both preserve real 0.6.0/0.7.0 fixtures and original Workflow grants across upgrade/restart; fresh database and demo checks passed. Original permission blocker resolved; ready for scoped code/merge review, not production acceptance. Inherited 9 npm advisories remain separately scoped.
+- Validation finished before any commit or merge. The user subsequently authorized four scoped conventional commits and fast-forward integration into local `dev`; the [delivery procedure](upgrade-tenonadmin-0.7.1.md#authorized-local-git-delivery) records the boundary. No push, PR, package publication, production access or deployment is authorized or performed. Customer-change approval remains a separately authorized next task.

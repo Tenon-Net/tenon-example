@@ -82,19 +82,31 @@ The public deploy additionally turns on `CrmDemo:ReadOnly` (`DemoReadOnlyFilter`
 
 Locally `ReadOnly` defaults to `false`, so all four accounts (super admin included) really can add, edit and delete; set `ImportDryRun` to `false` as well and import writes for real.
 
+## Approval workflow (local consumer capability)
+
+The host registers `TenonAdmin.Workflow@0.7.1`, and Vue includes definition/designer, start, todo, CC, mine, done, monitor and delegation pages. Framework menu ownership stays unchanged: governance in **System**, employee approval in **Business**; CRM remains module `1000`.
+
+Grant workflow menus to separate local roles as needed; the public trial accounts get **no new workflow grants**. `CrmDemo:ReadOnly` also blocks workflow writes. The isolated human-approval validation is not customer-change approval, and this change has **not been deployed to the live demo**. See the [upgrade evidence and local validation commands](docs/upgrade-tenonadmin-0.7.1.md).
+
+The `0.7.0` ordinary-manager permission blocker is fixed by the published `0.7.1` packages and matching Vue permission checks. Ordinary-manager design/assignment/publishing has been revalidated locally; see the upgrade record for the complete acceptance boundary.
+
 ## 📌 Version alignment
 
-Currently pinned to the stable `0.6.0` release: `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Templates` `0.6.0` on NuGet, source tag `v0.6.0`; frontend from `Tenon-Net/TenonAdmin/web#v0.6.0`. Upgrade notes: [v0.6.0 upgrade record](docs/v0.6.0-upgrade.md).
+Currently pinned to the stable `0.7.1` release: `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` `0.7.1` on NuGet, source tag `v0.7.1`; workflow pages and required shared changes migrated from `Tenon-Net/TenonAdmin/web#v0.7.1` onto the existing Vue app (CRM, login, branding and tooling retained). Upgrade notes: [v0.7.1 upgrade record](docs/upgrade-tenonadmin-0.7.1.md).
 
 The version in `tenon-example.csproj` must match that paragraph exactly. Every kernel release gets bumped and re-verified here — this repo doubles as the kernel's permanent integration canary, and a canary running an old version isn't in the cage.
 
-Reproducing the same artifacts from an empty directory:
+Bootstrap artifacts only (the template does not wire CRM or workflow; clone this repository to run this consumer):
+Run these only in a new empty directory, never over this consumer's customized `web/`. Workflow still needs the host registrations documented in the upgrade record.
 
 ```powershell
-dotnet new install TenonAdmin.Templates@0.6.0
+dotnet new install TenonAdmin.Templates@0.7.1
 dotnet new tenon-app --output tenon-example
 Set-Location tenon-example
-npx degit Tenon-Net/TenonAdmin/web#v0.6.0 web
+dotnet add package TenonAdmin --version 0.7.1
+dotnet add package TenonAdmin.Excel --version 0.7.1
+dotnet add package TenonAdmin.Workflow --version 0.7.1
+npx degit Tenon-Net/TenonAdmin/web#v0.7.1 web
 ```
 
 Then follow the two sections above. Staged implementation records, verification evidence, and the list of things that bit us as a consumer all live in `docs/`.
