@@ -342,7 +342,7 @@ async function onSmsSubmit() {
 <template>
   <div class="login-form" :class="{ 'login-form-brand': presentation === 'brand' }">
     <div v-if="showLogo" class="lf-brand">
-      <!-- 站点 logo:后台配了图片地址用 <img>,否则回退内置矢量 logo(留空即回退) -->
+      <!-- 站点 logo:后台配了图片地址用 <img>,否则回退内置徽标(留空即回退) -->
       <img v-if="site.logo" :src="site.logo" :alt="site.title" class="lf-logo" />
       <TenonLogo v-else :size="34" />
       <span class="lf-word">{{ site.title }}</span>
@@ -587,7 +587,7 @@ async function onSmsSubmit() {
   gap: 10px;
   margin-bottom: 18px;
 }
-/* 后台配置的品牌 logo:限高与内置矢量 logo 齐平,宽度自适应不变形 */
+/* 后台配置的品牌 logo:限高与内置徽标齐平,宽度自适应不变形 */
 .lf-logo {
   height: 34px;
   width: auto;
