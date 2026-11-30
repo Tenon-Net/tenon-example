@@ -3,19 +3,20 @@
  * 我发起的。菜单 component 填 `workflow/mine/index`。
  * 行点击或「查看」进实例详情(`/workflow/instance/:id/detail`)。
  */
-import { h, onActivated, ref } from 'vue'
+import { h, onActivated, shallowRef, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NEmpty, NSpace, NTag, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { ProTable, type ProTableColumn, type ProTableInst } from 'tenon-naive-pro-table'
 import { wfInstanceApi } from '@/api/workflow'
 import { translateError } from '@/utils/error'
-import type { WfInstanceListItem, WfInstanceStatus } from '@/types/workflow'
+import type { WfInstanceListItem } from '@/types/workflow'
+import { displayedInstanceStatusKey, displayedInstanceStatusTagType } from '@/workflow/statusLabels'
 
 const { t } = useI18n()
 const router = useRouter()
 const message = useMessage()
-const tableRef = ref<ProTableInst<WfInstanceListItem>>()
+const tableRef = useTemplateRef<ProTableInst<WfInstanceListItem>>('tableRef')
 
 function openDetail(r: WfInstanceListItem) {
   if (r.id == null) return
@@ -26,7 +27,7 @@ function openDetail(r: WfInstanceListItem) {
 }
 
 // 撤销/重提后实例状态会变,本页被 keep-alive。回到本页时重拉。
-const skipRefresh = ref(true)
+const skipRefresh = shallowRef(true)
 onActivated(() => {
   if (skipRefresh.value) {
     skipRefresh.value = false
@@ -35,34 +36,28 @@ onActivated(() => {
   void tableRef.value?.refresh()
 })
 
-/** 与 detail.vue 同一套实例状态数字表,不另起体系。 */
-function normalizeStatus(s: WfInstanceStatus | undefined): string {
-  if (s == null) return 'unknown'
-  const map: Record<number, string> = {
-    1: 'running',
-    2: 'approved',
-    3: 'rejected',
-    4: 'cancelled',
-    5: 'terminated',
-  }
-  return map[s] ?? 'unknown'
+function statusLabel(row: WfInstanceListItem | undefined): string {
+  return t(`workflow.status.${displayedInstanceStatusKey(row)}`)
 }
 
-function statusLabel(s: WfInstanceStatus | undefined): string {
-  return t(`workflow.status.${normalizeStatus(s)}`, String(s ?? ''))
-}
-
-function statusType(s: WfInstanceStatus | undefined): 'default' | 'info' | 'success' | 'error' | 'warning' {
-  const key = normalizeStatus(s)
-  if (key === 'approved') return 'success'
-  if (key === 'rejected' || key === 'terminated') return 'error'
-  if (key === 'cancelled') return 'warning'
-  if (key === 'running') return 'info'
-  return 'default'
-}
+const statusType = displayedInstanceStatusTagType
 
 const columns: ProTableColumn<WfInstanceListItem>[] = [
   { key: 'definitionName', title: () => t('workflow.mine.definition'), minWidth: 160, ellipsis: { tooltip: true } },
+  {
+    key: 'starterName',
+    title: () => t('workflow.mine.starter'),
+    width: 120,
+    ellipsis: { tooltip: true },
+    render: (r) => r.starterName?.trim() || '—',
+  },
+  {
+    key: 'summary',
+    title: () => t('workflow.mine.summary'),
+    minWidth: 200,
+    ellipsis: { tooltip: true },
+    render: (r) => r.summary?.trim() || '—',
+  },
   {
     key: 'version',
     title: () => t('workflow.mine.version'),
@@ -82,7 +77,7 @@ const columns: ProTableColumn<WfInstanceListItem>[] = [
     title: () => t('common.status'),
     width: 96,
     render: (r) =>
-      h(NTag, { size: 'small', type: statusType(r.status), bordered: false }, () => statusLabel(r.status)),
+      h(NTag, { size: 'small', type: statusType(r), bordered: false }, () => statusLabel(r)),
   },
   { key: 'createTime', title: () => t('workflow.mine.createTime'), width: 170, format: 'datetime' },
   {

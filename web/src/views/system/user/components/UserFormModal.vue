@@ -2,7 +2,7 @@
 // 用户「新增/编辑」弹窗 —— 从 user/index.vue 抽出。职位/角色/主管下拉由父页拉好经 props 传入(避免重复请求);
 // 编辑回显走 userApi.detail 拿 roleIds;保存后 emit('saved') 交回父页刷新表格。
 // 新增留空口令时后端生成随机强口令,经 emit('passwordGenerated') 交回父页用同一结果弹层展示(明文仅此一次)。
-import { reactive, ref } from 'vue'
+import { reactive, shallowRef, useTemplateRef } from 'vue'
 import {
   NButton, NAvatar, NInput, NForm, NFormItemGi, NGrid, NSelect, NSwitch,
   useMessage, type FormInst, type FormRules,
@@ -16,12 +16,12 @@ import DictSelect from '@/components/DictSelect/index.vue'
 import FileUpload from '@/components/FileUpload/index.vue'
 import { userApi } from '@/api'
 import { translateError } from '@/utils/error'
-import type { AddUserInput, UpdateUserInput, UserItem } from '@/types/api'
+import type { AddUserInput, ApiId, UpdateUserInput, UserItem } from '@/types/api'
 
 const props = defineProps<{
-  positionOptions: { label: string; value: number }[]
-  roleOptions: { label: string; value: number }[]
-  directorOptions: { label: string; value: number }[]
+  positionOptions: { label: string; value: ApiId }[]
+  roleOptions: { label: string; value: ApiId }[]
+  directorOptions: { label: string; value: ApiId }[]
 }>()
 const emit = defineEmits<{
   (e: 'saved'): void
@@ -34,9 +34,9 @@ const message = useMessage()
 // 头像首字母兜底(列表页亦有一份同名工具,各自 3 字符不值得上提)。
 const initial = (name?: string | null) => (name || '?').slice(0, 1)
 
-const show = ref(false)
-const formRef = ref<FormInst | null>(null)
-const editingId = ref<number | null>(null)
+const show = shallowRef(false)
+const formRef = useTemplateRef<FormInst | null>('formRef')
+const editingId = shallowRef<ApiId | null>(null)
 const rules: FormRules = {
   account: { required: true, whitespace: true, message: () => t('user.accountRequired'), trigger: ['input', 'blur'] },
   name: { required: true, whitespace: true, message: () => t('user.nameRequired'), trigger: ['input', 'blur'] },
@@ -53,13 +53,13 @@ interface UserForm {
   email: string
   gender: string | null
   avatar: string | null
-  orgId: number | null
-  positionId: number | null
-  directorId: number | null
+  orgId: ApiId | null
+  positionId: ApiId | null
+  directorId: ApiId | null
   enabled: boolean
   forceTotp: boolean
   totpEnabled: boolean
-  roleIds: number[]
+  roleIds: ApiId[]
 }
 const blank = (): UserForm => ({
   account: '', password: '', name: '', nickname: '', phone: '', email: '',
@@ -67,7 +67,7 @@ const blank = (): UserForm => ({
   enabled: true, forceTotp: false, totpEnabled: false, roleIds: [],
 })
 const form = reactive<UserForm>(blank())
-const avatarUploading = ref(false) // 头像上传中:给上传按钮加 spinner,别让用户对着空白干等
+const avatarUploading = shallowRef(false) // 头像上传中:给上传按钮加 spinner,别让用户对着空白干等
 
 function openAdd() {
   editingId.value = null

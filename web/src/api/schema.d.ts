@@ -2609,7 +2609,7 @@ export interface paths {
             parameters: {
                 query?: {
                     /** @description 任务 Id(精确,可选) */
-                    JobId?: number | string;
+                    JobId?: null | number | string;
                     /** @description 执行结果(精确,可选) */
                     RunStatus?: components["schemas"]["JobRunStatus"];
                     /** @description 开始时刻下界(可选) */
@@ -2617,7 +2617,7 @@ export interface paths {
                     /** @description 开始时刻上界(可选) */
                     StartTo?: string;
                     /** @description 同一次触发的标识(精确,可选)——取一次触发的全部重试行,详情抽屉按它拉重试列表 */
-                    FireInstanceId?: number | string;
+                    FireInstanceId?: null | number | string;
                     Current?: number | string;
                     Size?: number | string;
                     SortField?: string;
@@ -3264,7 +3264,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -5204,7 +5204,7 @@ export interface paths {
                     /** @description 是否成功(可选,不传则不限) */
                     Success?: boolean;
                     /** @description 操作人用户 Id(精确;日志只存 Id,姓名是读取时回填的,故不做姓名模糊) */
-                    OperatorId?: number | string;
+                    OperatorId?: null | number | string;
                     /** @description 接口路径(模糊,可选;如 `/api/v1/sys/role` 可捞出角色相关的全部动作) */
                     Path?: string;
                     /** @description 操作时间下界(含) */
@@ -5262,7 +5262,7 @@ export interface paths {
                     /** @description 是否成功(可选,不传则不限) */
                     Success?: boolean;
                     /** @description 操作人用户 Id(精确;日志只存 Id,姓名是读取时回填的,故不做姓名模糊) */
-                    OperatorId?: number | string;
+                    OperatorId?: null | number | string;
                     /** @description 接口路径(模糊,可选;如 `/api/v1/sys/role` 可捞出角色相关的全部动作) */
                     Path?: string;
                     /** @description 操作时间下界(含) */
@@ -6005,7 +6005,7 @@ export interface paths {
             parameters: {
                 query?: {
                     /** @description 按用户过滤(可选) */
-                    UserId?: number | string;
+                    UserId?: null | number | string;
                     Current?: number | string;
                     Size?: number | string;
                     SortField?: string;
@@ -6094,9 +6094,9 @@ export interface paths {
                     /** @description 姓名(模糊) */
                     Name?: string;
                     /** @description 主属机构 Id(精确) */
-                    OrgId?: number | string;
+                    OrgId?: null | number | string;
                     /** @description 角色 Id(精确):只返回持有该角色的用户。管理端"这个角色有哪些人"的反查即走此参。 */
-                    RoleId?: number | string;
+                    RoleId?: null | number | string;
                     /** @description 启用状态(null=全部) */
                     Enabled?: boolean;
                     Current?: number | string;
@@ -6639,9 +6639,9 @@ export interface paths {
                     /** @description 姓名(模糊) */
                     Name?: string;
                     /** @description 主属机构 Id(精确) */
-                    OrgId?: number | string;
+                    OrgId?: null | number | string;
                     /** @description 角色 Id(精确):只返回持有该角色的用户。管理端"这个角色有哪些人"的反查即走此参。 */
-                    RoleId?: number | string;
+                    RoleId?: null | number | string;
                     /** @description 启用状态(null=全部) */
                     Enabled?: boolean;
                     Current?: number | string;
@@ -6673,6 +6673,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow/instance/force-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WfAdminForceTransferInput"];
+                    "text/json": components["schemas"]["WfAdminForceTransferInput"];
+                    "application/*+json": components["schemas"]["WfAdminForceTransferInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ResultOfWfEngineResult"];
+                        "application/json": components["schemas"]["ResultOfWfEngineResult"];
+                        "text/json": components["schemas"]["ResultOfWfEngineResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow/instance/terminate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WfAdminTerminateInput"];
+                    "text/json": components["schemas"]["WfAdminTerminateInput"];
+                    "application/*+json": components["schemas"]["WfAdminTerminateInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ResultOfWfEngineResult"];
+                        "application/json": components["schemas"]["ResultOfWfEngineResult"];
+                        "text/json": components["schemas"]["ResultOfWfEngineResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow/instance/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WfAdminSkipNodeInput"];
+                    "text/json": components["schemas"]["WfAdminSkipNodeInput"];
+                    "application/*+json": components["schemas"]["WfAdminSkipNodeInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ResultOfWfEngineResult"];
+                        "application/json": components["schemas"]["ResultOfWfEngineResult"];
+                        "text/json": components["schemas"]["ResultOfWfEngineResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow/cc/page": {
         parameters: {
             query?: never;
@@ -6683,7 +6812,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    DefinitionId?: number | string;
+                    DefinitionId?: null | number | string;
                     OnlyUnread?: boolean;
                     Current?: number | string;
                     Size?: number | string;
@@ -6817,7 +6946,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -6856,7 +6985,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -6882,7 +7011,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -7088,7 +7217,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    OriginalUserId?: number | string;
+                    OriginalUserId?: null | number | string;
                     Enabled?: boolean;
                     Current?: number | string;
                     Size?: number | string;
@@ -7284,7 +7413,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -7365,7 +7494,7 @@ export interface paths {
             parameters: {
                 query?: {
                     Status?: components["schemas"]["WfInstanceStatus"];
-                    DefinitionId?: number | string;
+                    DefinitionId?: null | number | string;
                     BusinessKey?: string;
                     Current?: number | string;
                     Size?: number | string;
@@ -7409,11 +7538,11 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    StarterUserId?: number | string;
-                    ActorUserId?: number | string;
-                    CcUserId?: number | string;
+                    StarterUserId?: null | number | string;
+                    ActorUserId?: null | number | string;
+                    CcUserId?: null | number | string;
                     Status?: components["schemas"]["WfInstanceStatus"];
-                    DefinitionId?: number | string;
+                    DefinitionId?: null | number | string;
                     BusinessKey?: string;
                     Current?: number | string;
                     Size?: number | string;
@@ -7459,7 +7588,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -7498,7 +7627,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -7537,7 +7666,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -7710,7 +7839,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    id: number;
+                    id: number | string;
                 };
                 cookie?: never;
             };
@@ -7735,6 +7864,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow/participant/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Keyword?: string;
+                    PageSize?: number | string;
+                    Current?: number | string;
+                    Size?: number | string;
+                    SortField?: string;
+                    SortOrder?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ResultOfPagedListOfWfParticipantCandidateOutput"];
+                        "application/json": components["schemas"]["ResultOfPagedListOfWfParticipantCandidateOutput"];
+                        "text/json": components["schemas"]["ResultOfPagedListOfWfParticipantCandidateOutput"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow/task/todo": {
         parameters: {
             query?: never;
@@ -7745,7 +7918,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    DefinitionId?: number | string;
+                    DefinitionId?: null | number | string;
                     Current?: number | string;
                     Size?: number | string;
                     SortField?: string;
@@ -7788,7 +7961,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    DefinitionId?: number | string;
+                    DefinitionId?: null | number | string;
                     Current?: number | string;
                     Size?: number | string;
                     SortField?: string;
@@ -9741,6 +9914,34 @@ export interface components {
          * @description 分页结果模型(设计 §5.7)——所有分页查询的统一返回。ORM 中立(放 Core),
          *     SqlSugar 侧的 `ToPagedListAsync` 扩展负责把查询物化成它。
          */
+        PagedListOfWfParticipantCandidateOutput: {
+            /**
+             * Format: int32
+             * @description 当前页码(从 1 起)
+             */
+            current?: number | string;
+            /**
+             * Format: int32
+             * @description 每页条数
+             */
+            size?: number | string;
+            /**
+             * Format: int32
+             * @description 总记录数
+             */
+            total?: number | string;
+            /**
+             * Format: int32
+             * @description 总页数(向上取整;Size 为 0 时为 0)
+             */
+            pages?: number | string;
+            /** @description 当前页数据 */
+            items?: components["schemas"]["WfParticipantCandidateOutput"][];
+        };
+        /**
+         * @description 分页结果模型(设计 §5.7)——所有分页查询的统一返回。ORM 中立(放 Core),
+         *     SqlSugar 侧的 `ToPagedListAsync` 扩展负责把查询物化成它。
+         */
         PagedListOfWfTodoItemOutput: {
             /**
              * Format: int32
@@ -11119,6 +11320,27 @@ export interface components {
             /** @description 兜底文案(仅降级用途,浏览器端一律走 MsgKey 翻译) */
             message?: null | string;
             data?: null | components["schemas"]["PagedListOfWfOutboxOutput"];
+        };
+        /**
+         * @description 统一返回模型(设计 §6/§13.2)——所有接口的响应外壳。
+         *     字段分工:Code 给机器判断;MsgKey+Args 给前端 i18n 渲染;
+         *     Message 是后端兜底文案(非浏览器调用方降级用,浏览器端应忽略它);Data 为业务载荷。<example>
+         *     成功:`{ "code": 0, "msgKey": "common.success", "data": {...} }`<br />
+         *     失败:`{ "code": 40001, "msgKey": "error.auth.passwordWrong", "args": {}, "message": "...", "data": null }`</example>
+         */
+        ResultOfPagedListOfWfParticipantCandidateOutput: {
+            /**
+             * Format: int32
+             * @description 业务码,0 为成功,其余见 ErrorCode 分段
+             */
+            code?: number | string;
+            /** @description 语义键(前端 i18n 语言包的键),如 `error.auth.passwordWrong` */
+            msgKey?: null | string;
+            /** @description 文案插值参数,与语言包模板占位符对应;无参数时为 null(序列化省略) */
+            args?: null | Record<string, never>;
+            /** @description 兜底文案(仅降级用途,浏览器端一律走 MsgKey 翻译) */
+            message?: null | string;
+            data?: null | components["schemas"]["PagedListOfWfParticipantCandidateOutput"];
         };
         /**
          * @description 统一返回模型(设计 §6/§13.2)——所有接口的响应外壳。
@@ -12543,6 +12765,29 @@ export interface components {
             avatar?: null | string;
             isSuperAdmin: boolean;
         };
+        WfActorStatus: number;
+        WfAdminForceTransferInput: {
+            /** Format: int64 */
+            instanceId?: number | string;
+            /** Format: int64 */
+            toUserId?: number | string;
+            reason?: null | string;
+            nodeId?: null | string;
+            requestId?: null | string;
+        };
+        WfAdminSkipNodeInput: {
+            /** Format: int64 */
+            instanceId?: number | string;
+            reason?: null | string;
+            nodeId?: null | string;
+            requestId?: null | string;
+        };
+        WfAdminTerminateInput: {
+            /** Format: int64 */
+            instanceId?: number | string;
+            reason?: null | string;
+            requestId?: null | string;
+        };
         WfAiDecisionAuditOutput: {
             /** Format: int64 */
             id?: number | string;
@@ -12618,6 +12863,8 @@ export interface components {
             instanceStatus?: components["schemas"]["WfInstanceStatus"];
             /** Format: int64 */
             starterUserId?: number | string;
+            starterName?: null | string;
+            summary?: null | string;
             isRead?: boolean;
             /** Format: date-time */
             readTime?: null | string;
@@ -12648,6 +12895,10 @@ export interface components {
             nodeVisitId?: null | number | string;
             nodeId?: string;
             nodeName?: null | string;
+            /** Format: date-time */
+            createdTime?: null | string;
+            approvalMode?: null | components["schemas"]["WfApprovalMode"];
+            participants?: components["schemas"]["WfTaskParticipantOutput"][];
         };
         WfDefinition: {
             name?: string;
@@ -12692,6 +12943,9 @@ export interface components {
             /** Format: int64 */
             updateUserId?: null | number | string;
             model?: components["schemas"]["WfModel"];
+            participantNames?: null | {
+                [key: string]: string;
+            };
         };
         WfDefinitionIdInput: {
             /** Format: int64 */
@@ -12777,6 +13031,8 @@ export interface components {
             instanceStatus?: components["schemas"]["WfInstanceStatus"];
             /** Format: int64 */
             starterUserId?: number | string;
+            starterName?: null | string;
+            summary?: null | string;
             /** Format: date-time */
             createTime?: string;
         };
@@ -12815,12 +13071,23 @@ export interface components {
         WfHisTaskOutput: {
             /** Format: int64 */
             id?: number | string;
+            /** Format: int64 */
+            taskId?: null | number | string;
+            /** Format: int64 */
+            tokenId?: null | number | string;
+            /** Format: int64 */
+            nodeVisitId?: null | number | string;
             nodeId?: string;
             nodeName?: null | string;
             /** Format: int64 */
             userId?: number | string;
             /** Format: int64 */
+            actorId?: null | number | string;
+            operatorName?: null | string;
+            isAutomatic?: boolean;
+            /** Format: int64 */
             originalUserId?: null | number | string;
+            originalUserName?: null | string;
             /** Format: int64 */
             delegationRuleId?: null | number | string;
             /** Format: int64 */
@@ -12829,8 +13096,10 @@ export interface components {
             comment?: null | string;
             /** Format: int64 */
             transferToUserId?: null | number | string;
+            transferToUserName?: null | string;
             /** Format: int64 */
             targetUserId?: null | number | string;
+            targetUserName?: null | string;
             /** Format: int64 */
             durationMs?: number | string;
             /** Format: date-time */
@@ -12875,6 +13144,7 @@ export interface components {
             businessKey?: null | string;
             /** Format: int64 */
             starterUserId?: number | string;
+            starterName?: null | string;
             status?: components["schemas"]["WfInstanceStatus"];
             variablesJson?: null | string;
             formComponent?: null | string;
@@ -12886,9 +13156,13 @@ export interface components {
             model?: null | components["schemas"]["WfRuntimeModelOutput"];
             visitedNodeIds?: string[];
             currentNodeIds?: string[];
+            blockedNodeIds?: string[];
+            returnedToStarter?: boolean;
+            hasPendingTask?: boolean;
             /** Format: int64 */
             currentTaskId?: null | number | string;
             currentTasks?: components["schemas"]["WfCurrentTaskOutput"][];
+            pastTasks?: components["schemas"]["WfPastTaskOutput"][];
             parallelForks?: components["schemas"]["WfParallelForkOutput"][];
             /** Format: int64 */
             myTakeBackTaskId?: null | number | string;
@@ -12906,8 +13180,13 @@ export interface components {
             variablesJson?: null | string;
             /** Format: int64 */
             starterUserId?: number | string;
+            starterName?: null | string;
+            summary?: null | string;
             /** Format: date-time */
             createTime?: string;
+            blockedNodeIds?: string[];
+            returnedToStarter?: boolean;
+            hasPendingTask?: boolean;
         };
         WfInstanceResubmitInput: {
             /** Format: int64 */
@@ -13031,12 +13310,33 @@ export interface components {
             arms?: components["schemas"]["WfParallelArmOutput"][];
         };
         WfParallelForkStatus: number;
+        WfParticipantCandidateOutput: {
+            /** Format: int64 */
+            id?: number | string;
+            name?: string;
+            account?: string;
+        };
+        WfPastTaskOutput: {
+            /** Format: int64 */
+            taskId?: number | string;
+            /** Format: int64 */
+            tokenId?: null | number | string;
+            /** Format: int64 */
+            nodeVisitId?: null | number | string;
+            nodeId?: string;
+            nodeName?: null | string;
+            /** Format: date-time */
+            createdTime?: null | string;
+            approvalMode?: null | components["schemas"]["WfApprovalMode"];
+            participants?: components["schemas"]["WfTaskParticipantOutput"][];
+        };
         /** @enum {unknown} */
         WfRejectAction: "terminate" | "toNode" | null;
         /** @enum {unknown} */
         WfReturnPolicy: "prev" | "any" | "node" | null;
         WfRuntimeAssigneeOutput: {
             provider?: string;
+            displayNames?: null | string[];
         };
         WfRuntimeBranchArmOutput: {
             id?: string;
@@ -13076,6 +13376,7 @@ export interface components {
             /** Format: int64 */
             definitionVersionId?: number | string;
             model?: components["schemas"]["WfRuntimeModelOutput"];
+            mayBlockWithoutApprover?: boolean;
             /** Format: int64 */
             id?: number | string;
             name?: string;
@@ -13084,6 +13385,9 @@ export interface components {
             /** Format: int32 */
             version?: number | string;
             formComponent?: null | string;
+            unavailableReason?: null | string;
+            unavailableNodeId?: null | string;
+            unavailableNodeName?: null | string;
         };
         WfStartableDefinitionOutput: {
             /** Format: int64 */
@@ -13094,6 +13398,9 @@ export interface components {
             /** Format: int32 */
             version?: number | string;
             formComponent?: null | string;
+            unavailableReason?: null | string;
+            unavailableNodeId?: null | string;
+            unavailableNodeName?: null | string;
         };
         WfStartInput: {
             /** Format: int64 */
@@ -13115,6 +13422,21 @@ export interface components {
             toUserId?: number | string;
             targetNodeId?: null | string;
             requestId?: null | string;
+        };
+        WfTaskParticipantOutput: {
+            /** Format: int64 */
+            actorId?: number | string;
+            /** Format: int64 */
+            userId?: number | string;
+            displayName?: null | string;
+            /** Format: int64 */
+            originalUserId?: null | number | string;
+            originalDisplayName?: null | string;
+            status?: components["schemas"]["WfActorStatus"];
+            /** Format: int32 */
+            sort?: number | string;
+            /** Format: date-time */
+            activatedTime?: null | string;
         };
         WfTimeout: {
             /** Format: int32 */
@@ -13143,6 +13465,8 @@ export interface components {
             businessKey?: null | string;
             /** Format: int64 */
             starterUserId?: number | string;
+            starterName?: null | string;
+            summary?: null | string;
             variablesJson?: null | string;
             /** Format: date-time */
             createTime?: string;

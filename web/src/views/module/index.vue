@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NEmpty, NSpin, NTag, useMessage } from 'naive-ui'
-import { Icon } from '@iconify/vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
@@ -12,15 +12,16 @@ import { resetRouter } from '@/router'
 import { translateError } from '@/utils/error'
 import { authApi } from '@/api'
 import TenonLogo from '@/components/TenonLogo.vue'
+import type { ApiId } from '@/types/api'
 
 const router = useRouter()
 const message = useMessage()
 const { t } = useI18n()
 const auth = useAuthStore()
 const user = useUserStore()
-const busy = ref(false)
+const busy = shallowRef(false)
 
-async function pick(id: number) {
+async function pick(id: ApiId) {
   busy.value = true
   try {
     // switchModule = 建路由 + 清标签 + 落新应用首页(旧应用的标签在新应用里都是死链)
@@ -41,7 +42,7 @@ async function handleLogout() {
   router.replace('/login')
 }
 
-async function setDefault(id: number) {
+async function setDefault(id: ApiId) {
   try {
     await useModule().setDefault(id)
     message.success(t('common.success'))
@@ -58,7 +59,7 @@ async function setDefault(id: number) {
       <h1>{{ t('module.choose') }}</h1>
       <!-- 从应用内点九宫格进来的(路由已就绪)才给返回;登录直落选择页时无处可返。 -->
       <n-button v-if="auth.routesReady" text size="small" class="back" @click="router.back()">
-        <Icon icon="ph:arrow-left" :width="16" />
+        <AppIcon icon="ph:arrow-left" :size="16" />
         <span style="margin-left: 4px">{{ t('module.back') }}</span>
       </n-button>
     </div>
@@ -82,7 +83,7 @@ async function setDefault(id: number) {
           @keydown.enter="pick(m.id)"
           @keydown.space.prevent="pick(m.id)"
         >
-          <div class="ico"><Icon :icon="m.icon || 'ph:app-window-duotone'" :width="28" /></div>
+          <div class="ico"><AppIcon :icon="m.icon || 'ph:app-window-duotone'" :size="28" /></div>
           <div class="body">
             <div class="name">{{ m.title }}</div>
             <div class="code">{{ m.code }}</div>

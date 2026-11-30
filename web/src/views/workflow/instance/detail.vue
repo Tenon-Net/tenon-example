@@ -3,7 +3,7 @@
  * 审批实例详情:进度时间线 + 意见 + formComponent 挂载点 + 办理/发起人动词。
  * 约定式路由:views/workflow/instance/detail.vue → /workflow/instance/:id/detail。
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NAlert,
@@ -11,13 +11,10 @@ import {
   NCard,
   NDescriptions,
   NDescriptionsItem,
+  NDropdown,
   NEmpty,
-  NFormItem,
-  NInput,
   NModal,
   NResult,
-  NSelect,
-  NSpace,
   NTag,
   NTimeline,
   NTimelineItem,
@@ -25,12 +22,11 @@ import {
 } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import DetailPage from '@/components/DetailPage/index.vue'
-import UserSelect from '@/components/UserSelect/index.vue'
 import { useTabTitle } from '@/composables/useTabTitle'
-import { useConfirm } from '@/composables/useConfirm'
 import { useTabsStore } from '@/stores/tabs'
+import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
-import { wfInstanceApi, wfTaskApi } from '@/api/workflow'
+import { wfInstanceApi } from '@/api/workflow'
 import { translateError } from '@/utils/error'
 import type {
   WfCurrentTask,
@@ -40,74 +36,78 @@ import type {
   WfInstanceStatus,
   WfParallelArm,
   WfParallelFork,
+  WfPastTask,
   WfTaskAction,
   WfTodoItem,
 } from '@/types/workflow'
-import type { WfButtonLabels, WfFormFieldPerm, WfFormSchema, WfReturnPolicy } from '@/workflow/schema'
+import type { WfButtonLabels, WfFormFieldPerm, WfFormSchema } from '@/workflow/schema'
 import { projectWfRuntimeModel } from '@/workflow/formSchema'
-import { findNode, flattenChain } from '@/workflow/model'
-import { mergeWfFormPermissions } from '@/workflow/formRuntime'
-import { classifyOutcome, useRequestKey } from '@/workflow/useRequestKey'
+import { findNode } from '@/workflow/model'
+import {
+  displayedInstanceStatusKey,
+  displayedInstanceStatusTagType,
+  formatWorkflowDateTime,
+  taskActionKey,
+  taskActionTagType,
+} from '@/workflow/statusLabels'
+import { canResubmitInstance } from '@/workflow/resubmit'
+import { mergeWfFormPermissions, observerHiddenFields } from '@/workflow/formRuntime'
+import { normalizeWfId, wfIdEquals, type WfId } from '@/workflow/id'
+import { ACTOR_STATUS, approvalRounds, countersignProgress, participantGroups, participantHistory } from '@/workflow/approvalProgress'
 import WfFormMount from '../components/WfFormMount.vue'
 import WfNodeTree from '../definition/components/WfNodeTree.vue'
-
-type ActionKind = 'approve' | 'reject' | 'transfer' | 'return' | 'delegate' | 'addSign' | 'removeSign' | 'takeBack' | 'urge' | 'cancel' | 'resubmit'
+import WfApprovalProgress from './components/WfApprovalProgress.vue'
+import WfTaskActionModal from './components/WfTaskActionModal.vue'
+import type { WfInstanceActionKind } from './components/actionTypes'
 
 const props = defineProps<{ id?: number | string }>()
 const emit = defineEmits<{ back: [] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
 const setTabTitle = useTabTitle()
 const tabs = useTabsStore()
-const { run } = useConfirm()
-const requestKey = useRequestKey()
 
 const isInline = computed(() => props.id != null)
-const uid = computed(() => Number(props.id ?? route.params.id))
+const uid = computed(() => normalizeWfId(props.id ?? route.params.id))
 
 const user = useUserStore()
-const loading = ref(false)
-const loadError = ref<string | null>(null)
+const auth = useAuthStore()
+const loading = shallowRef(false)
+const loadError = shallowRef<string | null>(null)
 let loadSeq = 0
 const detail = ref<WfInstanceDetail | null>(null)
 const history = ref<WfHistoryItem[]>([])
-const formVariablesJson = ref<string | null>(null)
-const formRuntimeRef = ref<{ validate: () => boolean } | null>(null)
-const targetTaskId = ref<number | null>(null)
-const selectedPendingTaskId = ref<number | null>(null)
-
-const pendingActionKinds: ActionKind[] = ['approve', 'reject', 'return', 'transfer', 'delegate', 'addSign', 'removeSign']
+const formVariablesJson = shallowRef<string | null>(null)
+const formRuntime = useTemplateRef<{ validate: () => boolean }>('formRuntime')
+const actionModal = useTemplateRef<InstanceType<typeof WfTaskActionModal>>('actionModal')
 
 const replayModel = computed(() => projectWfRuntimeModel(detail.value?.model))
 
 const visitedIds = computed(() => detail.value?.visitedNodeIds ?? [])
 const currentIds = computed(() => detail.value?.currentNodeIds ?? [])
 const currentTasks = computed<WfCurrentTask[]>(() => detail.value?.currentTasks ?? [])
+const pastTasks = computed<WfPastTask[]>(() => detail.value?.pastTasks ?? [])
 const myPendingTasks = computed<WfTodoItem[]>(() => {
   if (detail.value?.myPendingTasks?.length) return detail.value.myPendingTasks as WfTodoItem[]
   return detail.value?.myPendingTask ? [detail.value.myPendingTask as WfTodoItem] : []
 })
-const selectedPendingTask = computed(() =>
-  myPendingTasks.value.find((task) => Number(task.taskId) === selectedPendingTaskId.value)
-  ?? myPendingTasks.value[0],
-)
-const requiresPendingTask = computed(() => pendingActionKinds.includes(actionKind.value))
-
-const actionShow = ref(false)
-const actionKind = ref<ActionKind>('approve')
-const actionForm = reactive({ comment: '', toUserId: null as number | null, targetNodeId: null as string | null })
-const actionSubmitting = ref(false)
+const selectedPendingTask = computed(() => myPendingTasks.value[0])
 
 const isStarter = computed(() => {
   const starter = detail.value?.starterUserId
   const me = user.userInfo?.userId
   if (starter == null) return false
   if (me == null) return true
-  return Number(starter) === Number(me)
+  return sameUser(starter, me)
 })
+
+function sameUser(left: number | string | null | undefined, right: number | string | null | undefined) {
+  if (left == null || right == null || left === '' || right === '') return false
+  return wfIdEquals(left, right)
+}
 
 const isRunning = computed(() => Number(detail.value?.status) === 1)
 
@@ -133,44 +133,39 @@ const formSchema = computed<WfFormSchema | null>(() => {
 
 const formMountPath = computed(() => detail.value?.formComponent ?? detail.value?.model?.formComponent ?? null)
 
-const formMode = computed(() => selectedPendingTask.value || actionKind.value === 'resubmit' ? 'approve' as const : 'view' as const)
+const formMode = computed(() => selectedPendingTask.value ? 'approve' as const : 'view' as const)
 
 const formPermissions = computed<WfFormFieldPerm[] | null>(() => {
   const model = replayModel.value
   if (!model) return null
-  const nodeIds = myPendingTasks.value.length > 0
+  const ownNodeIds = myPendingTasks.value.length > 0
     ? myPendingTasks.value.map((task) => task.nodeId).filter((id): id is string => Boolean(id))
-    : [
-        ...(currentNode.value?.type === 'approval' ? [currentNode.value.id] : []),
-        ...(detail.value?.visitedNodeIds ?? []),
-        ...(detail.value?.hisTasks ?? [])
-          .filter((task) => Number(task.userId) === Number(user.userInfo?.userId))
-          .map((task) => task.nodeId)
-          .filter((id): id is string => Boolean(id)),
-      ]
-  const permissions = nodeIds
-    .map((id) => findNode(model.root, id))
-    .filter((node) => node?.type === 'approval')
-    .flatMap((node) => node?.props?.formPerms ?? [])
-  const merged = mergeWfFormPermissions(permissions)
-  return merged.length ? merged : null
+    : (detail.value?.hisTasks ?? [])
+        .filter((task) => sameUser(task.userId, user.userInfo?.userId))
+        .map((task) => task.nodeId)
+        .filter((id): id is string => Boolean(id))
+  if (ownNodeIds.length > 0) {
+    const permissions = ownNodeIds
+      .map((id) => findNode(model.root, id))
+      .filter((node) => node?.type === 'approval')
+      .flatMap((node) => node?.props?.formPerms ?? [])
+    // 空权限表表示节点没有授予任何可编辑字段,不能退回「全部可改」。
+    return mergeWfFormPermissions(permissions)
+  }
+  // 阻断节点没有办理人,不能用它的隐藏权限把已提交的金额/事由抠掉。
+  const blockedIds = new Set(detail.value?.blockedNodeIds ?? [])
+  const visibleNodeIds = (ids: readonly string[] | null | undefined) =>
+    (ids ?? []).filter((nodeId) => !blockedIds.has(nodeId))
+  const openCurrentIds = visibleNodeIds(detail.value?.currentNodeIds)
+  const candidateIds = openCurrentIds.length > 0 ? openCurrentIds : visibleNodeIds(detail.value?.visitedNodeIds)
+  const hidden = observerHiddenFields(
+    candidateIds.map((id) => findNode(model.root, id)),
+    model.formSchema?.fields.map((field) => field.key) ?? [],
+  )
+  return hidden.length ? hidden : null
 })
 
 const buttonLabels = computed<WfButtonLabels>(() => currentNode.value?.props?.buttonLabels ?? {})
-
-const returnPolicy = computed<WfReturnPolicy | undefined>(() => currentNode.value?.props?.returnPolicy)
-
-const returnTargetOptions = computed(() => {
-  const model = replayModel.value
-  if (!model) return []
-  const walked = new Set(detail.value?.visitedNodeIds ?? [])
-  return flattenChain(model.root)
-    .filter((n) => walked.has(n.id) && n.id !== currentNodeId.value)
-    .map((n) => ({
-      label: n.name?.trim() || t(`workflow.node.${n.type}`),
-      value: n.id,
-    }))
-})
 
 const canUrge = computed(() =>
   isStarter.value && isRunning.value && currentTasks.value.length > 0,
@@ -178,15 +173,19 @@ const canUrge = computed(() =>
 
 const canCancel = computed(() => isStarter.value && isRunning.value && !hasApproveHistory.value)
 
-const canResubmit = computed(() =>
-  isStarter.value && isRunning.value && myPendingTasks.value.length === 0,
-)
+const canResubmit = computed(() => canResubmitInstance({
+  isStarter: isStarter.value,
+  isRunning: isRunning.value,
+  currentTasks: currentTasks.value,
+  pendingTasks: myPendingTasks.value,
+  history: history.value,
+  forks: detail.value?.parallelForks ?? [],
+}))
 
 const canTakeBack = computed(() => {
-  const me = Number(user.userInfo?.userId ?? 0)
   return isRunning.value
-    && Number(detail.value?.myTakeBackTaskId ?? 0) > 0
-    && me > 0
+    && normalizeWfId(detail.value?.myTakeBackTaskId) != null
+    && normalizeWfId(user.userInfo?.userId) != null
 })
 
 function btnText(kind: keyof WfButtonLabels, fallbackKey: string) {
@@ -194,14 +193,134 @@ function btnText(kind: keyof WfButtonLabels, fallbackKey: string) {
   return custom || t(fallbackKey)
 }
 
+/** 同意、拒绝、退回留在外面;转办、委托、加签、减签和催办收进「更多」。 */
+const moreActions = computed(() => {
+  if (!myPendingTasks.value.length) return []
+  const items: { key: WfInstanceActionKind; label: string }[] = [
+    { key: 'transfer', label: btnText('transfer', 'workflow.detail.transfer') },
+    { key: 'delegate', label: btnText('delegate', 'workflow.detail.delegate') },
+  ]
+  if (auth.hasPerm('POST:/api/v1/workflow/task/add-sign')) {
+    items.push({ key: 'addSign', label: t('workflow.detail.addSign') })
+  }
+  if (auth.hasPerm('POST:/api/v1/workflow/task/remove-sign')) {
+    items.push({ key: 'removeSign', label: t('workflow.detail.removeSign') })
+  }
+  if (canUrge.value) items.push({ key: 'urge', label: btnText('urge', 'workflow.detail.urge') })
+  return items
+})
+
+function onMoreAction(key: string) {
+  openAction(key as WfInstanceActionKind)
+}
+
 const title = computed(() => detail.value?.definitionName || t('workflow.detail.title'))
 
-const currentNodeSummary = computed(() => {
-  const names = currentTasks.value
-    .map((task) => task.nodeName || task.nodeId)
-    .filter((name): name is string => Boolean(name))
-  return names.length ? [...new Set(names)].join('、') : ''
+const starterLabel = computed(() => {
+  const name = detail.value?.starterName?.trim()
+  if (name) return name
+  return userFallback(detail.value?.starterUserId) || '—'
 })
+
+const blockedNodeNames = computed(() => {
+  const root = projectWfRuntimeModel(detail.value?.model)?.root
+  return (detail.value?.blockedNodeIds ?? [])
+    .map((id) => (root ? findNode(root, id)?.name : '') || id)
+    .join('、')
+})
+
+const currentNodeSummary = computed(() => {
+  if (currentTasks.value.length === 0) {
+    const root = projectWfRuntimeModel(detail.value?.model)?.root
+    return (detail.value?.currentNodeIds ?? [])
+      .map((id) => (root ? findNode(root, id)?.name : '') || id)
+      .filter(Boolean)
+      .join('；')
+  }
+  return currentTasks.value.map((task) => {
+    const node = task.nodeName || task.nodeId || t('workflow.detail.parallel.unknown')
+    const pending = (task.participants ?? [])
+      .filter((person) => Number(person.status) === ACTOR_STATUS.pending)
+      .map((person) => userFallback(person.userId, person.displayName))
+    return pending.length
+      ? `${node}：${pending.join('、')}`
+      : node
+  }).join('；')
+})
+
+const approvalDetailShow = shallowRef(false)
+const approvalDetailNodeId = shallowRef('')
+const approvalDetailNodeName = shallowRef('')
+
+const approvalDetailRounds = computed(() => approvalRounds(
+  approvalDetailNodeId.value,
+  currentTasks.value,
+  pastTasks.value,
+  detail.value?.hisTasks ?? [],
+))
+
+function participantNames(items: NonNullable<WfCurrentTask['participants']>) {
+  const names = items.map((item) => userFallback(item.userId, item.displayName))
+  if (names.length <= 2) return names.join('、')
+  return t('workflow.detail.approvalProgress.morePeople', {
+    names: names.slice(0, 2).join('、'),
+    count: names.length - 2,
+  })
+}
+
+const runtimeInspectableIds = computed(() => new Set([
+  ...currentTasks.value.map((task) => task.nodeId),
+  ...pastTasks.value.map((task) => task.nodeId),
+  ...(detail.value?.hisTasks ?? []).map((item) => item.nodeId),
+].filter((id): id is string => Boolean(id))))
+
+const runtimeLines = computed<Record<string, string[]>>(() => {
+  const result: Record<string, string[]> = {}
+  for (const nodeId of runtimeInspectableIds.value) {
+    const rounds = approvalRounds(nodeId, currentTasks.value, pastTasks.value, detail.value?.hisTasks ?? [])
+    const current = rounds.filter((round) => round.current)
+    const visible = current.length ? current : rounds.slice(0, 1)
+    const coveredActors = new Set(visible.flatMap((round) => round.participants
+      .filter((person) => participantHistory(round, person))
+      .map((person) => String(person.actorId))))
+    const people = visible.flatMap((round) => round.participants.filter((person) => {
+      const status = Number(person.status)
+      return status === ACTOR_STATUS.pending
+        || status === ACTOR_STATUS.waiting
+        || !coveredActors.has(String(person.actorId))
+    }))
+    const groups = participantGroups(people, current.length > 0)
+    const lines: string[] = []
+    const handled = visible.flatMap((round) => round.history.map((item) => `${operatorText(item) || t('workflow.detail.approvalProgress.system')} ${actionLabel(item.action)}`))
+    const handledWithoutHistory = visible.flatMap((round) => participantGroups(round.participants, round.current).done
+      .filter((person) => !coveredActors.has(String(person.actorId)))
+      .map((person) => `${userFallback(person.userId, person.displayName)} ${t('workflow.detail.approvalProgress.status.done')}`))
+    handled.push(...handledWithoutHistory)
+    if (handled.length) lines.push(handled.length <= 2
+      ? handled.join('、')
+      : t('workflow.detail.approvalProgress.morePeople', { names: handled.slice(0, 2).join('、'), count: handled.length - 2 }))
+    if (groups.pending.length) lines.push(`${t('workflow.detail.approvalProgress.status.pending')}：${participantNames(groups.pending)}`)
+    if (groups.waiting.length) lines.push(`${t('workflow.detail.approvalProgress.status.waiting')}：${participantNames(groups.waiting)}`)
+    if (groups.skipped.length) lines.push(`${t('workflow.detail.approvalProgress.status.skipped')}：${participantNames(groups.skipped)}`)
+    if (!lines.length && visible.some((round) => round.history.length)) {
+      const actions = visible.flatMap((round) => round.history).slice(-2)
+      lines.push(...actions.map((item) => `${operatorText(item) || t('workflow.detail.approvalProgress.system')} · ${actionLabel(item.action)}`))
+    }
+    const ratioLines = current.flatMap((round) => {
+      const ratio = countersignProgress(round)
+      return ratio ? [t('workflow.detail.approvalProgress.ratio', ratio)] : []
+    })
+    if (ratioLines.length) lines.unshift(...ratioLines)
+    result[nodeId] = lines.length ? lines : [t('workflow.detail.approvalProgress.noParticipants')]
+  }
+  return result
+})
+
+function openApprovalDetail(node: { id: string; name?: string | null }) {
+  approvalDetailNodeId.value = node.id
+  approvalDetailNodeName.value = node.name?.trim() || t('workflow.node.approval')
+  approvalDetailShow.value = true
+}
 
 const latestHisTask = computed(() => {
   const items = detail.value?.hisTasks ?? []
@@ -228,72 +347,20 @@ const returnTargetLabel = computed(() => {
   return ''
 })
 
-const commentFieldLabel = computed(() => {
-  if (actionKind.value === 'return') return t('workflow.detail.returnReason')
-  if (actionKind.value === 'reject') return t('workflow.detail.rejectReason')
-  return t('workflow.detail.commentLabel')
-})
+const canRetryLoad = computed(() => uid.value != null)
 
-const commentPlaceholder = computed(() => (
-  actionKind.value === 'return' ? t('workflow.detail.returnReasonHint') : t('workflow.detail.commentHint')
-))
-
-const canRetryLoad = computed(() => Number.isFinite(uid.value) && uid.value > 0)
-
-function statusLabel(s: WfInstanceStatus | undefined): string {
-  const key = normalizeStatus(s)
-  return t(`workflow.status.${key}`, String(s ?? ''))
+function statusLabel(row: { status?: WfInstanceStatus; returnedToStarter?: boolean; blockedNodeIds?: string[]; hasPendingTask?: boolean } | undefined): string {
+  return t(`workflow.status.${displayedInstanceStatusKey(row)}`)
 }
 
-function statusType(s: WfInstanceStatus | undefined): 'default' | 'info' | 'success' | 'error' | 'warning' {
-  const key = normalizeStatus(s)
-  if (key === 'approved') return 'success'
-  if (key === 'rejected' || key === 'terminated') return 'error'
-  if (key === 'cancelled') return 'warning'
-  if (key === 'running') return 'info'
-  return 'default'
-}
-
-function normalizeStatus(s: WfInstanceStatus | undefined): string {
-  if (s == null) return 'unknown'
-  const map: Record<number, string> = {
-    1: 'running',
-    2: 'approved',
-    3: 'rejected',
-    4: 'cancelled',
-    5: 'terminated',
-  }
-  return map[s] ?? 'unknown'
-}
+const statusType = displayedInstanceStatusTagType
 
 function actionLabel(a: WfTaskAction | undefined): string {
-  if (a == null) return t('workflow.action.unknown')
-  const map: Record<number, string> = {
-    1: 'approve',
-    2: 'reject',
-    3: 'transfer',
-    4: 'return',
-    5: 'withdraw',
-    6: 'delegate',
-    8: 'addSign',
-    9: 'removeSign',
-    10: 'takeBack',
-  }
-  const key = map[a] ?? 'unknown'
-  return t(`workflow.action.${key}`, String(a))
+  return t(`workflow.action.${taskActionKey(a)}`, String(a ?? ''))
 }
 
-function actionTagType(a: WfTaskAction | undefined): 'default' | 'success' | 'error' | 'warning' | 'info' {
-  if (a === 1) return 'success'
-  if (a === 2) return 'error'
-  if (a === 3) return 'warning'
-  return 'info'
-}
-
-function formatTime(v?: string | null) {
-  if (!v) return '—'
-  return v.replace('T', ' ').slice(0, 19)
-}
+const actionTagType = taskActionTagType
+const formatTime = formatWorkflowDateTime
 
 function parallelForkStatusLabel(status: WfParallelFork['status']): string {
   const key: Record<number, string> = { 1: 'waiting', 2: 'joined', 3: 'cancelled' }
@@ -320,6 +387,7 @@ function parallelArmTagType(status: WfParallelArm['status']): 'default' | 'succe
 function commentCaption(action: WfTaskAction | undefined): string {
   if (action === 4) return t('workflow.detail.returnReason')
   if (action === 2) return t('workflow.detail.rejectReason')
+  if (action === 12 || action === 13 || action === 14) return t('workflow.detail.adminReason')
   return t('workflow.detail.commentLabel')
 }
 
@@ -338,18 +406,21 @@ function historyEventLabel(item: WfHistoryItem): string {
     18: 'parallelArmCompleted',
     19: 'parallelJoined',
     20: 'parallelCancelled',
+    21: 'nobodyHandled',
+    22: 'adminForceTransferred',
+    23: 'adminSkipped',
   }
   return t(`workflow.detail.historyEvent.${key[Number(item.eventType)] ?? 'unknown'}`, {
     type: item.eventType ?? '—',
   })
 }
 
-function currentTaskText(task: WfCurrentTask) {
-  return `${task.nodeName || task.nodeId || t('workflow.detail.parallel.unknown')} · #${task.taskId} · ${t('workflow.detail.parallel.token')} #${task.tokenId}`
-}
-
-function pendingTaskText(task: WfTodoItem) {
-  return `${task.nodeName || task.nodeId || t('workflow.detail.parallel.unknown')} · #${task.taskId}`
+function nodeTitle(nodeId?: string | null, nodeName?: string | null) {
+  const named = nodeName?.trim()
+  if (named) return named
+  const root = replayModel.value?.root
+  const fromModel = nodeId && root ? findNode(root, nodeId)?.name?.trim() : ''
+  return fromModel || t('workflow.detail.parallel.unknown')
 }
 
 function userFallback(id?: number | string | null, name?: string | null) {
@@ -359,9 +430,26 @@ function userFallback(id?: number | string | null, name?: string | null) {
   return t('workflow.detail.userFallback', { id })
 }
 
+function nobodySummary(item: WfHisTask): string {
+  const [action, reason] = String(item.comment ?? '').split('|')
+  const node = item.nodeName || item.nodeId || ''
+  const reasonKey = `workflow.detail.nobody.reason.${reason}`
+  const reasonText = reason && te(reasonKey) ? t(reasonKey) : t('workflow.detail.nobody.reason.noResolvedUsers')
+  const target = transferText(item) || t('workflow.detail.approvalProgress.system')
+  const actionText = action === 'autoPass'
+    ? t('workflow.detail.nobody.action.autoPass')
+    : action === 'transfer'
+      ? t('workflow.detail.nobody.action.transfer', { name: target })
+      : t('workflow.detail.nobody.action.block')
+  return t('workflow.detail.nobody.summary', { node, reason: reasonText, action: actionText })
+}
+
 function operatorText(item: WfHisTask) {
-  const named = (item as WfHisTask & { operatorName?: string | null }).operatorName
-  return userFallback(item.userId, named)
+  if (Number(item.action) === 11) return t('workflow.detail.approvalProgress.system')
+  const operator = userFallback(item.userId, item.operatorName)
+  return item.isAutomatic
+    ? t('workflow.detail.approvalProgress.automaticActor', { name: operator })
+    : operator
 }
 
 function transferText(item: WfHisTask) {
@@ -394,15 +482,9 @@ const variableRows = computed((): VarPair[] => {
   return [{ key: '', value: json }]
 })
 
-function resetActionDraft() {
-  actionForm.comment = ''
-  actionForm.toUserId = null
-  actionForm.targetNodeId = null
-}
-
-async function load(id: number) {
+async function load(id: WfId | null) {
   const seq = ++loadSeq
-  if (!Number.isFinite(id) || id <= 0) {
+  if (id == null) {
     detail.value = null
     history.value = []
     loadError.value = t('workflow.detail.loadInvalid')
@@ -419,11 +501,8 @@ async function load(id: number) {
     if (seq !== loadSeq) return
     detail.value = loaded
     history.value = loadedHistory
-    selectedPendingTaskId.value = myPendingTasks.value[0]?.taskId == null
-      ? null
-      : Number(myPendingTasks.value[0].taskId)
     formVariablesJson.value = detail.value.variablesJson ?? null
-    if (!isInline.value) setTabTitle(detail.value.definitionName ?? '')
+    if (!isInline.value) setTabTitle(detail.value.definitionName || t('workflow.detail.title'))
   } catch (e) {
     if (seq !== loadSeq) return
     const text = translateError(e)
@@ -436,15 +515,7 @@ async function load(id: number) {
   }
 }
 
-watch(selectedPendingTask, (task) => {
-  formVariablesJson.value = detail.value?.variablesJson ?? null
-  if (actionShow.value && requiresPendingTask.value)
-    targetTaskId.value = task?.taskId == null ? null : Number(task.taskId)
-})
-
 watch(uid, (id) => {
-  actionShow.value = false
-  resetActionDraft()
   void load(id)
 }, { immediate: true })
 
@@ -466,104 +537,8 @@ function onBack() {
   void router.push(listPath).then(() => tabs.removeTab(route.path))
 }
 
-function openAction(kind: ActionKind) {
-  if (actionSubmitting.value) return
-  if (actionKind.value !== kind) resetActionDraft()
-  actionKind.value = kind
-  targetTaskId.value = kind === 'urge' || kind === 'takeBack'
-    ? kind === 'takeBack'
-      ? Number(detail.value?.myTakeBackTaskId ?? 0) || null
-      : Number(currentTasks.value[0]?.taskId ?? 0) || null
-    : Number(selectedPendingTask.value?.taskId ?? 0) || null
-  if (kind !== 'urge') requestKey.reset()
-  actionShow.value = true
-}
-
-const actionTitle = computed(() => t(`workflow.detail.${actionKind.value}`))
-
-function onCommentKeydown(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-    e.preventDefault()
-    void submitAction()
-  }
-}
-
-async function submitAction() {
-  if (actionSubmitting.value) return
-  const kind = actionKind.value
-  if ((kind === 'transfer' || kind === 'delegate') && (!actionForm.toUserId || actionForm.toUserId <= 0)) {
-    message.warning(t(kind === 'delegate' ? 'workflow.detail.delegateRequired' : 'workflow.detail.transferRequired'))
-    return
-  }
-  if ((kind === 'addSign' || kind === 'removeSign') && (!actionForm.toUserId || actionForm.toUserId <= 0)) {
-    message.warning(t(kind === 'addSign' ? 'workflow.detail.addSignRequired' : 'workflow.detail.removeSignRequired'))
-    return
-  }
-  if (kind === 'return' && returnPolicy.value === 'any' && !actionForm.targetNodeId) {
-    message.warning(t('workflow.detail.returnTargetRequired'))
-    return
-  }
-  if ((kind === 'approve' || kind === 'reject' || kind === 'resubmit') && formRuntimeRef.value?.validate() === false) {
-    message.warning(t('workflow.detail.formInvalid'))
-    return
-  }
-
-  actionSubmitting.value = true
-  try {
-    const taskId = Number(targetTaskId.value ?? 0)
-    if (!['cancel', 'resubmit'].includes(kind) && taskId <= 0) {
-      message.warning(t('workflow.detail.taskRequired'))
-      return
-    }
-    const requestId = kind === 'urge' ? undefined : requestKey.value()
-    const body = {
-      taskId,
-      comment: actionForm.comment.trim() || null,
-      toUserId: actionForm.toUserId ?? 0,
-      targetNodeId: actionForm.targetNodeId,
-      requestId,
-      ...((kind === 'approve' || kind === 'reject' || kind === 'resubmit')
-        ? { variablesJson: formVariablesJson.value }
-        : {}),
-    }
-    const dispatch = (): Promise<unknown> => {
-      if (kind === 'approve') return wfTaskApi.approve(body)
-      if (kind === 'reject') return wfTaskApi.reject(body)
-      if (kind === 'transfer') return wfTaskApi.transfer(body)
-      if (kind === 'return') return wfTaskApi.return(body)
-      if (kind === 'delegate') return wfTaskApi.delegate(body)
-      if (kind === 'addSign') return wfTaskApi.addSign(body)
-      if (kind === 'removeSign') return wfTaskApi.removeSign(body)
-      if (kind === 'takeBack') return wfTaskApi.takeBack(body)
-      if (kind === 'urge') return wfTaskApi.urge({ taskId })
-      if (kind === 'cancel') return wfInstanceApi.cancel({ instanceId: uid.value, requestId })
-      return wfInstanceApi.resubmit({
-        instanceId: uid.value,
-        variablesJson: formVariablesJson.value,
-        requestId,
-      })
-    }
-    // urge 不进 receipt(语义契约既定),不生成/不结算 key,其余动作按结果 settle 复用/丢弃 requestKey。
-    const api = async (): Promise<unknown> => {
-      if (kind === 'urge') return dispatch()
-      try {
-        const res = await dispatch()
-        requestKey.settle('success')
-        return res
-      } catch (e) {
-        requestKey.settle(classifyOutcome(e))
-        throw e
-      }
-    }
-    const ok = await run(api, t('common.success'))
-    if (ok) {
-      actionShow.value = false
-      resetActionDraft()
-      await load(uid.value)
-    }
-  } finally {
-    actionSubmitting.value = false
-  }
+function openAction(kind: WfInstanceActionKind) {
+  actionModal.value?.open(kind)
 }
 
 function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info' | 'warning' {
@@ -578,7 +553,7 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
 <template>
   <DetailPage :title="title" :loading="loading" @back="onBack">
     <template v-if="detail && (myPendingTasks.length || canUrge || canCancel || canResubmit || canTakeBack)" #actions>
-      <n-space>
+      <div class="wf-action-bar">
         <n-button v-if="myPendingTasks.length" type="primary" @click="openAction('approve')">
           {{ btnText('approve', 'workflow.detail.approve') }}
         </n-button>
@@ -588,22 +563,13 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
         <n-button v-if="myPendingTasks.length" @click="openAction('return')">
           {{ btnText('return', 'workflow.detail.return') }}
         </n-button>
-        <n-button v-if="myPendingTasks.length" @click="openAction('transfer')">
-          {{ btnText('transfer', 'workflow.detail.transfer') }}
-        </n-button>
-        <n-button v-if="myPendingTasks.length" @click="openAction('delegate')">
-          {{ btnText('delegate', 'workflow.detail.delegate') }}
-        </n-button>
-        <n-button v-if="myPendingTasks.length" v-auth="'POST:/api/v1/workflow/task/add-sign'" @click="openAction('addSign')">
-          {{ t('workflow.detail.addSign') }}
-        </n-button>
-        <n-button v-if="myPendingTasks.length" v-auth="'POST:/api/v1/workflow/task/remove-sign'" @click="openAction('removeSign')">
-          {{ t('workflow.detail.removeSign') }}
-        </n-button>
+        <n-dropdown v-if="moreActions.length" trigger="click" :options="moreActions" @select="onMoreAction">
+          <n-button>{{ t('common.more') }}</n-button>
+        </n-dropdown>
         <n-button v-if="canTakeBack" v-auth="'POST:/api/v1/workflow/task/take-back'" @click="openAction('takeBack')">
           {{ t('workflow.detail.takeBack') }}
         </n-button>
-        <n-button v-if="canUrge" @click="openAction('urge')">
+        <n-button v-if="canUrge && !myPendingTasks.length" @click="openAction('urge')">
           {{ btnText('urge', 'workflow.detail.urge') }}
         </n-button>
         <n-button v-if="canCancel" @click="openAction('cancel')">
@@ -612,7 +578,7 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
         <n-button v-if="canResubmit" type="primary" @click="openAction('resubmit')">
           {{ t('workflow.detail.resubmit') }}
         </n-button>
-      </n-space>
+      </div>
     </template>
 
     <n-result
@@ -627,6 +593,13 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
     </n-result>
 
     <template v-if="detail">
+      <n-alert v-if="detail.returnedToStarter" type="warning" :bordered="false">
+        {{ t('workflow.detail.returnedHint') }}
+      </n-alert>
+      <n-alert v-else-if="detail.blockedNodeIds?.length" type="warning" :bordered="false">
+        {{ t('workflow.detail.blockedHint', { name: blockedNodeNames }) }}
+      </n-alert>
+
       <n-alert v-if="returnNotice" type="warning" :bordered="false" :title="t('workflow.detail.returnReason')">
         {{ returnNotice.comment?.trim() || t('workflow.detail.returnReasonEmpty') }}
         <div v-if="returnTargetLabel">{{ t('workflow.detail.returnTo', { name: returnTargetLabel }) }}</div>
@@ -638,9 +611,12 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
             {{ detail.definitionName }}
             <span v-if="detail.version"> (v{{ detail.version }})</span>
           </n-descriptions-item>
+          <n-descriptions-item :label="t('workflow.detail.starter')">
+            {{ starterLabel }}
+          </n-descriptions-item>
           <n-descriptions-item :label="t('common.status')">
-            <n-tag size="small" :type="statusType(detail.status)" :bordered="false">
-              {{ statusLabel(detail.status) }}
+            <n-tag size="small" :type="statusType(detail)" :bordered="false">
+              {{ statusLabel(detail) }}
             </n-tag>
           </n-descriptions-item>
           <n-descriptions-item v-if="currentNodeSummary" :label="t('workflow.detail.currentNode')">
@@ -674,12 +650,11 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
             readonly
             :visited-ids="visitedIds"
             :current-ids="currentIds"
+            :blocked-ids="detail.blockedNodeIds ?? []"
+            :runtime-lines="runtimeLines"
+            :runtime-inspectable-ids="runtimeInspectableIds"
+            @inspect="openApprovalDetail"
           />
-          <div v-if="currentTasks.length" class="wf-current-tasks">
-            <div v-for="task in currentTasks" :key="task.taskId" class="wf-current-task">
-              {{ currentTaskText(task) }}
-            </div>
-          </div>
         </div>
       </n-card>
 
@@ -706,7 +681,7 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
               {{ parallelArmStatusLabel(arm.status) }}
             </n-tag>
             <span v-if="arm.currentNodeId" class="wf-meta">
-              {{ arm.currentNodeName || arm.currentNodeId }} · {{ t('workflow.detail.parallel.token') }} #{{ arm.childTokenId }}
+              {{ arm.currentNodeName || arm.currentNodeId }}
             </span>
             <span v-else class="wf-meta">{{ t('workflow.detail.parallel.emptyArm') }}</span>
             <span v-if="arm.reason" class="wf-meta">{{ arm.reason }}</span>
@@ -722,13 +697,13 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
         style="margin-top: 12px"
       >
         <WfFormMount
-          ref="formRuntimeRef"
+          ref="formRuntime"
           :form-component="formMountPath"
           :form-schema="formSchema"
           :mode="formMode"
           :permissions="formPermissions"
-          :definition-id="detail.definitionId == null ? undefined : Number(detail.definitionId)"
-          :instance-id="detail.id == null ? undefined : Number(detail.id)"
+          :definition-id="detail.definitionId ?? undefined"
+          :instance-id="detail.id ?? undefined"
           :business-key="detail.businessKey"
           :variables-json="formVariablesJson"
           :status="detail.status"
@@ -742,7 +717,7 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
             v-for="item in detail.hisTasks"
             :key="item.id"
             :type="timelineType(item)"
-            :title="item.nodeName || item.nodeId"
+            :title="nodeTitle(item.nodeId, item.nodeName)"
             :time="formatTime(item.createTime)"
           >
             <div class="wf-rec">
@@ -752,11 +727,14 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
                   {{ actionLabel(item.action) }}
                 </n-tag>
               </div>
-              <blockquote v-if="item.comment" class="wf-comment">
+              <blockquote v-if="Number(item.action) === 11" class="wf-comment">
+                {{ nobodySummary(item) }}
+              </blockquote>
+              <blockquote v-else-if="item.comment" class="wf-comment">
                 <span class="wf-comment-label">{{ commentCaption(item.action) }}</span>
                 {{ item.comment }}
               </blockquote>
-              <div v-if="transferText(item)" class="wf-meta">
+              <div v-if="Number(item.action) !== 11 && transferText(item)" class="wf-meta">
                 {{ t('workflow.detail.transferTo', { name: transferText(item) }) }}
               </div>
               <div v-if="signTargetText(item)" class="wf-meta">
@@ -768,92 +746,60 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
         <n-empty v-else :description="t('workflow.detail.noHistory')" size="small" />
       </n-card>
 
-      <n-card size="small" :bordered="false" :title="t('workflow.detail.eventTimeline')" style="margin-top: 12px">
-        <n-timeline v-if="history.length">
-          <n-timeline-item
-            v-for="item in history"
-            :key="item.id"
-            :title="historyEventLabel(item)"
-            :time="formatTime(item.createTime)"
-          >
-            <div class="wf-meta">
-              #{{ item.sequence || '—' }} · {{ t('workflow.detail.parallel.token') }} #{{ item.tokenId ?? '—' }}
-              · NodeVisit #{{ item.nodeVisitId ?? '—' }}
-              <span v-if="item.nodeId"> · {{ item.nodeId }}</span>
-            </div>
-          </n-timeline-item>
-        </n-timeline>
-        <n-empty v-else :description="t('workflow.detail.noEventHistory')" size="small" />
+      <n-card size="small" :bordered="false" style="margin-top: 12px">
+        <details class="wf-event-details">
+          <summary>{{ t('workflow.detail.eventTimeline') }}</summary>
+          <n-timeline v-if="history.length" style="margin-top: 12px">
+            <n-timeline-item
+              v-for="item in history"
+              :key="item.id"
+              :title="historyEventLabel(item)"
+              :time="formatTime(item.createTime)"
+            >
+              <div class="wf-meta">
+                #{{ item.sequence || '—' }} · {{ t('workflow.detail.parallel.token') }} #{{ item.tokenId ?? '—' }}
+                · NodeVisit #{{ item.nodeVisitId ?? '—' }}
+                <span v-if="item.nodeId"> · {{ nodeTitle(item.nodeId) }}</span>
+              </div>
+            </n-timeline-item>
+          </n-timeline>
+          <n-empty v-else :description="t('workflow.detail.noEventHistory')" size="small" />
+        </details>
       </n-card>
     </template>
 
     <n-modal
-      v-model:show="actionShow"
+      v-model:show="approvalDetailShow"
       preset="card"
-      :title="actionTitle"
-      style="width: 440px"
-      :closable="!actionSubmitting"
-      :close-on-esc="!actionSubmitting"
-      :mask-closable="!actionSubmitting"
+      :title="t('workflow.detail.approvalProgress.title', { name: approvalDetailNodeName })"
+      style="width: min(680px, calc(100vw - 32px))"
+      data-testid="wf-approval-progress-modal"
     >
-      <n-space vertical style="width: 100%">
-        <UserSelect
-          v-if="actionKind === 'transfer' || actionKind === 'delegate' || actionKind === 'addSign' || actionKind === 'removeSign'"
-          v-model:value="actionForm.toUserId"
-          :disabled="actionSubmitting"
-          :placeholder="actionKind === 'delegate'
-            ? t('workflow.detail.delegateUser')
-            : actionKind === 'addSign'
-              ? t('workflow.detail.addSignUser')
-              : actionKind === 'removeSign'
-                ? t('workflow.detail.removeSignUser')
-                : t('workflow.detail.transferUser')"
-        />
-        <n-select
-          v-if="requiresPendingTask && myPendingTasks.length > 1"
-          v-model:value="selectedPendingTaskId"
-          :disabled="actionSubmitting"
-          :options="myPendingTasks.map((task) => ({ label: pendingTaskText(task), value: Number(task.taskId) }))"
-          :placeholder="t('workflow.detail.targetTask')"
-        />
-        <n-select
-          v-if="actionKind === 'urge' && currentTasks.length > 1"
-          v-model:value="targetTaskId"
-          :disabled="actionSubmitting"
-          :options="currentTasks.map((task) => ({ label: currentTaskText(task), value: Number(task.taskId) }))"
-          :placeholder="t('workflow.detail.targetTask')"
-        />
-        <n-select
-          v-if="actionKind === 'return' && returnPolicy === 'any'"
-          v-model:value="actionForm.targetNodeId"
-          :disabled="actionSubmitting"
-          :options="returnTargetOptions"
-          :placeholder="t('workflow.detail.returnTarget')"
-        />
-        <n-form-item
-          v-if="actionKind !== 'urge' && actionKind !== 'cancel' && actionKind !== 'resubmit'"
-          :label="commentFieldLabel"
-          :show-feedback="false"
-        >
-          <n-input
-            v-model:value="actionForm.comment"
-            type="textarea"
-            :rows="3"
-            :disabled="actionSubmitting"
-            :placeholder="commentPlaceholder"
-            @keydown="onCommentKeydown"
-          />
-        </n-form-item>
-        <n-space justify="end">
-          <n-button :disabled="actionSubmitting" @click="actionShow = false">{{ t('common.cancel') }}</n-button>
-          <n-button type="primary" :loading="actionSubmitting" :disabled="actionSubmitting" @click="submitAction">{{ t('common.confirm') }}</n-button>
-        </n-space>
-      </n-space>
+      <WfApprovalProgress :rounds="approvalDetailRounds" />
     </n-modal>
+
+    <WfTaskActionModal
+      v-if="detail && uid != null"
+      ref="actionModal"
+      :instance-id="uid"
+      :detail="detail"
+      :pending-tasks="myPendingTasks"
+      :current-tasks="currentTasks"
+      :form-component="formMountPath"
+      :form-schema="formSchema"
+      :variables-json="formVariablesJson"
+      :validate-current-form="() => formRuntime?.validate() ?? true"
+      @completed="load(uid)"
+    />
   </DetailPage>
 </template>
 
 <style scoped>
+.wf-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .wf-vars {
   margin: 12px 0 0;
   padding: 10px 12px;
@@ -911,15 +857,10 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
 .wf-replay {
   overflow: auto;
 }
-.wf-current-tasks,
 .wf-fork {
   display: grid;
   gap: 8px;
 }
-.wf-current-tasks {
-  margin: 0 12px 12px;
-}
-.wf-current-task,
 .wf-arm {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
@@ -941,5 +882,10 @@ function timelineType(item: WfHisTask): 'default' | 'success' | 'error' | 'info'
 .wf-arm-name {
   min-width: 96px;
   color: var(--color-text-primary);
+}
+.wf-event-details > summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-weight: 600;
 }
 </style>

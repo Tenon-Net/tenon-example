@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue'
+import { computed, h, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NAvatar,
@@ -12,7 +12,7 @@ import {
   useMessage,
   type DropdownOption,
 } from 'naive-ui'
-import { Icon } from '@iconify/vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { useFullscreen } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, type Locale } from '@/stores/app'
@@ -52,8 +52,8 @@ const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { menuOptions, l1Options, l2Options, activeKey, selectedL1, onSelect, onSelectL1 } = useLayoutMenu()
 const flat = useMenuFlat()
 
-const settingsOpen = ref(false)
-const searchOpen = ref(false)
+const settingsOpen = shallowRef(false)
+const searchOpen = shallowRef(false)
 
 const title = computed(() => {
   const m = route.meta.title as string | undefined
@@ -74,7 +74,7 @@ function onLocale(key: string) {
 // 下拉图标(对齐 React LayoutShell 用户菜单:个人中心 / 清除缓存 / 退出)。
 // color 用于危险项(退出)整行红字+红图标,对应 antd Menu danger。
 const renderUserIcon = (name: string, color?: string) => () =>
-  h(Icon, { icon: name, width: 16, style: color ? { color } : undefined })
+  h(AppIcon, { icon: name, size: 16, style: color ? { color } : undefined })
 
 // 下拉:个人中心 / 清除缓存 / 退出;五块能力进 /personal 二级壳(见 PersonalLayout)。
 const userOptions = computed<DropdownOption[]>(() => [
@@ -122,7 +122,7 @@ async function logout() {
   <div class="bar">
     <div class="left">
       <n-button v-if="showCollapse" quaternary circle :aria-label="t('app.collapse')" @click="app.toggleCollapsed()">
-        <Icon :icon="app.collapsed ? 'ph:list' : 'ph:sidebar-simple'" :width="20" />
+        <AppIcon :icon="app.collapsed ? 'ph:list' : 'ph:sidebar-simple'" :size="20" />
       </n-button>
       <div v-if="showBrand" class="brand">
         <TenonLogo :size="26" />
@@ -168,7 +168,7 @@ async function logout() {
       <n-tooltip>
         <template #trigger>
           <n-button quaternary circle class="mobile-hide" @click="searchOpen = true">
-            <Icon icon="ph:magnifying-glass" :width="18" />
+            <AppIcon icon="ph:magnifying-glass" :size="18" />
           </n-button>
         </template>
         {{ t('app.search') }} (Ctrl+K)
@@ -177,7 +177,7 @@ async function logout() {
       <n-tooltip>
         <template #trigger>
           <n-button quaternary circle class="mobile-hide" @click="toggleFullscreen()">
-            <Icon :icon="isFullscreen ? 'ph:arrows-in' : 'ph:arrows-out'" :width="18" />
+            <AppIcon :icon="isFullscreen ? 'ph:arrows-in' : 'ph:arrows-out'" :size="18" />
           </n-button>
         </template>
         {{ isFullscreen ? t('app.exitFullscreen') : t('app.fullscreen') }}
@@ -186,7 +186,7 @@ async function logout() {
       <n-tooltip>
         <template #trigger>
           <n-button quaternary circle @click="app.toggleDark()">
-            <Icon :icon="app.isDark ? 'ph:moon-stars' : 'ph:sun'" :width="18" />
+            <AppIcon :icon="app.isDark ? 'ph:moon-stars' : 'ph:sun'" :size="18" />
           </n-button>
         </template>
         {{ app.isDark ? t('app.dark') : t('app.light') }}
@@ -194,14 +194,14 @@ async function logout() {
 
       <n-dropdown :options="localeOptions" @select="onLocale">
         <n-button quaternary circle class="mobile-hide" :aria-label="t('app.language')">
-          <Icon icon="ph:translate" :width="18" />
+          <AppIcon icon="ph:translate" :size="18" />
         </n-button>
       </n-dropdown>
 
       <n-tooltip>
         <template #trigger>
-          <n-button quaternary circle class="mobile-hide" @click="settingsOpen = true">
-            <Icon icon="ph:gear-six" :width="18" />
+          <n-button quaternary circle class="mobile-hide" :aria-label="t('app.settings')" @click="settingsOpen = true">
+            <AppIcon icon="ph:gear-six" :size="18" />
           </n-button>
         </template>
         {{ t('app.settings') }}
@@ -211,7 +211,7 @@ async function logout() {
       <n-tooltip v-if="auth.modules.length > 1">
         <template #trigger>
           <n-button quaternary circle :aria-label="t('app.switchModule')" @click="router.push('/module')">
-            <Icon icon="ph:squares-four" :width="18" />
+            <AppIcon icon="ph:squares-four" :size="18" />
           </n-button>
         </template>
         {{ t('app.switchModule') }}
@@ -223,7 +223,7 @@ async function logout() {
         <n-button quaternary :aria-label="t('app.profile')">
           <!-- 有头像用头像(profile 页可传),没有回落原图标;头像来源见 stores/user.ts 的 avatar 注释 -->
           <n-avatar v-if="user.userInfo?.avatar" round :size="22" :src="user.userInfo.avatar" />
-          <Icon v-else icon="ph:user-circle" :width="20" />
+          <AppIcon v-else icon="ph:user-circle" :size="20" />
           <span class="uname mobile-hide">{{ user.userInfo?.name ?? user.userInfo?.account ?? '' }}</span>
         </n-button>
       </n-dropdown>

@@ -4,7 +4,7 @@
 
 This is the TenonAdmin reference consumer application, not a kernel fork. It is one continuously growing multi-module system; CRM is the first flagship module. Reusable engines and capabilities belong in `tenon-admin` or a satellite package only after separate dogfood evidence and an explicitly approved project.
 
-The current P0 scope is consumer bootstrap and validation only. Do not implement `Customer`, start P1, modify TenonAdmin kernel code, add a second business module, add a React frontend, or deploy a production environment.
+The current P0 scope is consumer bootstrap and validation only. Do not implement `Customer`, start P1, modify TenonAdmin kernel code, add a second business module, or add a React frontend.
 
 ## Release Discipline
 

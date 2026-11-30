@@ -2,10 +2,11 @@
 
 ## Provenance
 
-- Stable package release: `0.7.1` (`TenonAdmin` + `TenonAdmin.Excel` + `TenonAdmin.Workflow`), locally validated and authorized for local `dev` integration; live deployment unchanged
-- TenonAdmin source: tag `v0.7.1`, commit `e0e6e8fb2d699a9f573e218d1c6b3ecc3baff6fc`
-- README bootstrap template artifact: `TenonAdmin.Templates@0.7.1` (verified NuGet metadata; not a runtime dependency)
-- Frontend base: `Tenon-Net/TenonAdmin/web#v0.6.0` (`c7da8a0cb1a92e04aecba370371e65b746a0dc7f`); Workflow and required shared deltas migrated from fixed `v0.7.0`, then the exact `v0.7.1` definition permission delta; CRM/login/brand/proxy/tooling retained
+- Stable package release: `0.7.3` (`TenonAdmin` + `TenonAdmin.Excel` + `TenonAdmin.Workflow`); upgrade validation: [0.7.3](upgrade-tenonadmin-0.7.3.md)
+- TenonAdmin source: tag `v0.7.3`, commit `8b5d641d390d190c08d259be0020dbd054165620`
+- README bootstrap template artifact: `TenonAdmin.Templates@0.7.3` (downloaded and verified against the same source commit; not a runtime dependency)
+- Frontend: Vue runtime/shared changes extracted from fixed `v0.7.3`, merged with consumer CRM, quick login, Phosphor icons, brand and loopback proxy/tooling; API schema generated from this consumer
+- Public demo: `0.7.3`, deployed 2026-10-26 from the validated working-tree snapshot based on consumer `005ee73c26945f5ec8e12ce999afcdd7b83bca50`; source archive SHA-256 `a66573326a6d5b2a3f5984080fce404758080416467a976ace4b67dbd7f849f1`; see [deployment evidence](deployment-tenonadmin-0.7.3.md)
 
 P0 was first validated against `0.3.0`; later bumps: [v0.3.1](v0.3.1-revalidation.md), [v0.3.2](v0.3.2-upgrade.md), [v0.3.3](v0.3.3-upgrade.md), [v0.5.0](v0.5.0-upgrade.md) (Excel + customer import/export dry-run), **[v0.6.0](v0.6.0-upgrade.md)** (QA36 delegation, scoped user/org lists, job catalog, frontend re-extract).
 
@@ -125,3 +126,74 @@ Continuation of the preceding local upgrade, not a production release. The 0.7.0
 - Final commands, MySQL/browser acceptance, replica/seed/cache migration risks and boundaries: [0.7.1 revalidation](upgrade-tenonadmin-0.7.1.md).
 - Acceptance: 32 backend tests, 202 Vue tests, and **18/18 browser tests** passed. SQLite and independent MySQL 8.0.46 both preserve real 0.6.0/0.7.0 fixtures and original Workflow grants across upgrade/restart; fresh database and demo checks passed. Original permission blocker resolved; ready for scoped code/merge review, not production acceptance. Inherited 9 npm advisories remain separately scoped.
 - Validation finished before any commit or merge. The user subsequently authorized four scoped conventional commits and fast-forward integration into local `dev`; the [delivery procedure](upgrade-tenonadmin-0.7.1.md#authorized-local-git-delivery) records the boundary. No push, PR, package publication, production access or deployment is authorized or performed. Customer-change approval remains a separately authorized next task.
+
+## 0.7.1 Public Demo Deployment
+
+The user's subsequent instruction to deploy to the demo server separately authorizes
+this rollout; earlier local-only boundaries above remain historical validation records.
+Deployed on 2026-09-30 UTC, with final verification on 2026-10-01 UTC.
+
+- Consumer `dev` commit `005ee73c26945f5ec8e12ce999afcdd7b83bca50`; server fast-forwarded from `2bf90a0` using a local Git bundle, without a remote push.
+- Backend and frontend images built sequentially; old backend stopped before a full consistent MySQL backup and first 0.7.1 startup. Schema/seed version 4→9; 17 Workflow tables, 32 menus, four corrected permissions, zero trial Workflow grants.
+- Public Chromium login passes for all three trial accounts: correct scope banners and totals 214/128/42, no customer CRUD buttons or uncaught errors. HTTP data-scope refusal, read-only system/Workflow rejection and import dry-run pass.
+- Customer records, existing users/password hashes and consumer associations preserved. Existing CRM role seeds intentionally repair `IsDelegatable=NULL`→`true` for IDs 1000–1002. Existing HQ default module `1` retained; the other two remain `1000`.
+- MySQL/Redis/volumes, server secrets, restart policy, read-only/dry-run settings and host Caddy configuration retained. Backup, image IDs, commands, private logs and rollback instructions: [deployment record](deployment-tenonadmin-0.7.1.md).
+- Framework Workflow is deployed, but public trial accounts retain their existing menus; no writable public approval sandbox or customer-change approval is introduced.
+
+
+## 0.7.3 Stable Consumer Upgrade
+
+Status: locally validated on 2026-10-25; subsequently deployed on 2026-10-26,
+with acceptance recorded below.
+
+- Pin Core/Excel/Workflow to `0.7.3`; all seven resolved TenonAdmin packages and
+  the downloaded `TenonAdmin.Templates` artifact align with tag `v0.7.3`, commit
+  `8b5d641d390d190c08d259be0020dbd054165620`.
+- Extract the matching Vue runtime/shared changes and retain CRM, quick trial
+  login, Phosphor icons, brand and consumer tooling. Regenerate the consumer API
+  schema and icon subset; CRM IDs also accept numeric or decimal-string `ApiId`.
+- SQLite 0.7.1 upgrade, second startup, fresh startup and demo protection pass real
+  HTTP checks. Original customer/user/password/role/menu/config associations and
+  pending/approved/rejected workflow histories survive. Job-log indexes are
+  created; 35 workflow menus include the three intervention permissions, with
+  no additional trial-role workflow grants.
+- Acceptance: Release build with 0 warnings/errors; **32 backend tests, 343 Vue
+  tests and 20/20 browser tests passed**. Browser coverage includes both new login
+  skins at mobile width, CRM accounts, ordinary workflow design/start/approval
+  and all shipped workflow page components.
+- [Upgrade record](upgrade-tenonadmin-0.7.3.md) and
+  [sanitized validation log](validation-tenonadmin-0.7.3.log) record commands,
+  artifact hashes, raw-log locations, initial fixture/install failures and
+  deployment considerations. Six upstream npm advisories and the pre-existing
+  unmapped SignalR notification endpoint remain documented limitations. This pass
+  does not claim live notification acceptance. MySQL migration acceptance is recorded
+  in the subsequent deployment section.
+
+
+## 0.7.3 Public Demo Deployment
+
+Status: deployed and publicly verified on 2026-10-26 UTC, following the user's
+explicit deployment request.
+
+- Source archive `a66573326a6d5b2a3f5984080fce404758080416467a976ace4b67dbd7f849f1`
+  identifies the validated working tree based on consumer commit `005ee73`.
+  Git HEAD remains at that base; no new commit or remote push was made.
+- Backend/frontend images built sequentially in a clean release directory. An
+  independent MySQL copy passed migration/HTTP/data/index checks before cutover;
+  its container and owned database were removed afterward, retaining the dump
+  and comparison evidence.
+- Stopped the old backend before the consistent MySQL backup. New readiness
+  returned about 14.4 seconds after the stop instruction. MySQL/Redis containers,
+  volumes, environment/Compose files, restart policy and host Caddy configuration
+  were preserved. The checked SQL backup also has an off-host private copy.
+- All seven running TenonAdmin packages are 0.7.3. Original users/password hashes,
+  215 raw customers, consumer organizations/roles/menus and associations remain;
+  35 workflow menus include precisely the three published new intervention rows,
+  with zero trial workflow grants. Both job-log indexes exist.
+- Three real public Chromium logins pass: footer 0.7.3, expected scope banners and
+  totals 214/128/42, hidden customer CRUD, import/export visible, no uncaught
+  errors. HTTP cross-scope refusal, read-only CRM/system/workflow and import
+  dry-run pass. HTTPS health/readiness/login all return 200.
+- Backup, source/image identities, private evidence and prepared rollback command:
+  [deployment record](deployment-tenonadmin-0.7.3.md). No rollback was executed.
+  Public workflow grants and the existing read-only policy are unchanged.

@@ -1,4 +1,4 @@
-"""Read-only comparison of a stopped 0.6.0/0.7.0 fixture and its 0.7.1 SQLite copy.
+"""Read-only comparison of a stopped pre-upgrade fixture and its 0.7.3 SQLite copy.
 
 python3 tests/verify_sqlite_upgrade.py old.db upgraded.db
 Does not replace MySQL deployment-dialect verification.
@@ -43,10 +43,12 @@ with open_readonly(sys.argv[1]) as old, open_readonly(sys.argv[2]) as new:
         print(f"PASS: {table}: {len(before)} original rows preserved")
     tables = [row[0] for row in new.execute("select name from sqlite_master where type='table' and name like 'wf_%'")]
     assert len(tables) == 17
-    assert new.execute("select count(*) from sys_menu where Id >= 48000 and Id < 48100").fetchone()[0] == 32
+    assert new.execute("select count(*) from sys_menu where Id >= 48000 and Id < 48100").fetchone()[0] == 35
     assert new.execute("select count(*) from sys_role_menu where RoleId between 1000 and 1002 and MenuId between 48000 and 48099").fetchone()[0] == 0
     assert new.execute("select count(*) from sys_module where Id=1000 and Code='crm'").fetchone()[0] == 1
     for menu_id, permission in WORKFLOW_PERMISSION_FIXES.items():
         assert new.execute("select Permission from sys_menu where Id=?", (menu_id,)).fetchone()[0] == permission
+    for menu_id, action in [(48043, "force-transfer"), (48044, "terminate"), (48045, "skip")]:
+        assert new.execute("select Permission from sys_menu where Id=?", (menu_id,)).fetchone()[0] == "POST:/api/v1/workflow/instance/" + action
     assert new.execute("pragma integrity_check").fetchone()[0] == "ok"
-    print("PASS: four repaired permission seeds, 17 workflow tables, 32 non-conflicting menus, no workflow trial grants, integrity_check=ok")
+    print("PASS: four repaired permission seeds, 17 workflow tables, 35 non-conflicting menus including intervention grants, no workflow trial grants, integrity_check=ok")

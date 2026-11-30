@@ -15,7 +15,7 @@ import { useAuthStore } from '@/stores/auth'
 import { customerApi } from '@/api/crm'
 import { translateError } from '@/utils/error'
 import { triggerBlobDownload } from '@/utils/download'
-import type { ExportColumnDef } from '@/types/api'
+import type { ApiId, ExportColumnDef } from '@/types/api'
 import { CustomerScopeKind, CustomerStatus, type Customer, type CustomerInput, type CustomerScope } from '@/types/crm'
 
 const { t } = useI18n()
@@ -180,7 +180,7 @@ async function onExport(keys: string[]) {
 // ── 新增/编辑弹窗 ──
 const show = ref(false)
 const formRef = ref<FormInst | null>(null)
-const editingId = ref<number | null>(null)
+const editingId = ref<ApiId | null>(null)
 const rules: FormRules = {
   name: { required: true, whitespace: true, message: () => t('crm.nameRequired'), trigger: ['input', 'blur'] },
   contact: { required: true, whitespace: true, message: () => t('crm.contactRequired'), trigger: ['input', 'blur'] },

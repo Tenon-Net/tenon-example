@@ -4,18 +4,21 @@
  * 菜单 component 填 `workflow/definition/designer`;通过 `?id=` 打开已有定义,
  * 无 id 时可新建草稿后进入编辑。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NInput, NSpace, NSpin, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import DetailPage from '@/components/DetailPage/index.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useTabTitle } from '@/composables/useTabTitle'
-import { useConfirm } from '@/composables/useConfirm'
+import { ApiError } from '@/api'
 import { wfDefinitionApi } from '@/api/workflow'
 import { translateError } from '@/utils/error'
+import { withDesignerNodeName } from '@/workflow/designerError'
+import { normalizeWfId, wfIdEquals, workflowPathId, type WfId } from '@/workflow/id'
+import { rememberParticipantNames } from '@/workflow/participantNames'
 import type { WfDefinitionInput } from '@/types/workflow'
-import { cloneModel, createDefaultModel, validateModel } from '@/workflow/model'
+import { cloneModel, createDefaultModel, findNode, validateModel, type WfModelIssue } from '@/workflow/model'
 import type { WfModel, WfNode } from '@/workflow/schema'
 import WfNodeTree from './components/WfNodeTree.vue'
 import WfConfigDrawer from './components/WfConfigDrawer.vue'
@@ -24,31 +27,52 @@ const ZOOM_MIN = 50
 const ZOOM_MAX = 200
 const ZOOM_STEP = 10
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
 const setTabTitle = useTabTitle()
-const { run } = useConfirm()
 
-const loading = ref(false)
-const saving = ref(false)
-const defId = ref<number | null>(null)
-const name = ref('')
+const loading = shallowRef(false)
+const saving = shallowRef(false)
+const defId = shallowRef<WfId | null>(null)
+const name = shallowRef('')
+// 设计器不编辑分组和图标,保存时必须原样带回,否则更新接口会把它们写成空。
+const groupName = shallowRef<string | null>(null)
+const icon = shallowRef<string | null>(null)
 const model = ref<WfModel>(createDefaultModel())
-const selectedId = ref<string | null>(null)
-const drawerShow = ref(false)
-const creating = ref(false)
-const newName = ref('')
+const selectedId = shallowRef<string | null>(null)
+const drawerShow = shallowRef(false)
+const creating = shallowRef(false)
+const newName = shallowRef('')
 
-const zoom = ref(100)
-const canvasRef = ref<HTMLElement | null>(null)
-const stageRef = ref<HTMLElement | null>(null)
+const zoom = shallowRef(100)
+const canvasRef = useTemplateRef<HTMLElement>('canvasRef')
+const stageRef = useTemplateRef<HTMLElement>('stageRef')
 
-const errorIds = computed(() => {
-  const issues = validateModel(model.value)
-  return new Set(issues.map((i) => i.nodeId).filter(Boolean) as string[])
+const serverNodeErrors = ref<Record<string, string>>({})
+
+function issueText(issue: WfModelIssue): string {
+  const key = `workflow.designer.issue.${issue.code}`
+  const message = te(key) ? t(key) : t('workflow.designer.invalid')
+  if (!issue.nodeId) return message
+  const nodeName = findNode(model.value.root, issue.nodeId)?.name?.trim() || issue.nodeId
+  return t('workflow.designer.issue.onNode', { nodeId: nodeName, message })
+}
+
+const errorMessages = computed(() => {
+  const map: Record<string, string> = {}
+  for (const issue of validateModel(model.value)) {
+    if (!issue.nodeId || map[issue.nodeId]) continue
+    const key = `workflow.designer.issue.${issue.code}`
+    map[issue.nodeId] = te(key) ? t(key) : t('workflow.designer.invalid')
+  }
+  return { ...map, ...serverNodeErrors.value }
 })
+
+const errorIds = computed(() => new Set(Object.keys(errorMessages.value)))
+
+watch(model, () => { serverNodeErrors.value = {} }, { deep: true })
 
 const zoomLabel = computed(() => `${zoom.value}%`)
 
@@ -75,39 +99,58 @@ function fitZoom() {
   zoom.value = clampZoom(s * 100)
 }
 
-function readId(): number | null {
-  const raw = (route.query.id as string) || (route.params.id as string)
-  if (!raw) return null
-  const n = Number(raw)
-  return Number.isFinite(n) && n > 0 ? n : null
+function readId(): WfId | null {
+  return normalizeWfId(route.query.id ?? route.params.id)
 }
 
-async function load(id: number) {
+let loadRequest = 0
+
+function isViewing(id: WfId): boolean {
+  return wfIdEquals(id, readId()) && wfIdEquals(id, defId.value)
+}
+
+async function load(id: WfId) {
+  const request = ++loadRequest
   loading.value = true
   try {
     const detail = await wfDefinitionApi.get(id)
-    defId.value = Number(detail.id)
+    if (request !== loadRequest || !wfIdEquals(id, readId())) return
+    defId.value = normalizeWfId(detail.id) ?? id
     name.value = detail.name ?? ''
+    groupName.value = detail.groupName ?? null
+    icon.value = detail.icon ?? null
+    rememberParticipantNames(detail.participantNames)
     model.value = cloneModel((detail.model as unknown as WfModel | undefined) ?? createDefaultModel())
     setTabTitle(detail.name ?? '')
   } catch (e) {
+    if (request !== loadRequest || !wfIdEquals(id, readId())) return
     message.error(translateError(e))
   } finally {
-    loading.value = false
+    if (request === loadRequest) loading.value = false
   }
 }
 
-onMounted(() => {
-  const id = readId()
-  if (id) void load(id)
-})
+onBeforeUnmount(() => { ++loadRequest })
 
 watch(
-  () => route.query.id,
-  (v) => {
-    const id = v ? Number(v) : null
-    if (id && id > 0 && id !== defId.value) void load(id)
+  () => readId(),
+  (id) => {
+    if (id == null) {
+      ++loadRequest
+      loading.value = false
+      defId.value = null
+      selectedId.value = null
+      drawerShow.value = false
+      return
+    }
+    if (!wfIdEquals(id, defId.value)) {
+      defId.value = null
+      selectedId.value = null
+      drawerShow.value = false
+      void load(id)
+    }
   },
+  { immediate: true },
 )
 
 function onSelect(node: WfNode) {
@@ -115,25 +158,30 @@ function onSelect(node: WfNode) {
   drawerShow.value = true
 }
 
-async function save(): Promise<boolean> {
-  if (!defId.value) return false
+async function save(options?: { quiet?: boolean }): Promise<boolean> {
+  const targetId = defId.value
+  if (!targetId) return false
   const issues = validateModel(model.value)
   if (issues.length) {
-    message.warning(t('workflow.designer.invalid'))
+    message.warning(issues.map(issueText).join('；'))
     return false
   }
+  const targetName = name.value
+  const targetModel = model.value
   saving.value = true
   try {
     await wfDefinitionApi.update({
-      id: defId.value,
-      name: name.value.trim() || t('workflow.designer.untitled'),
-      model: model.value as unknown as WfDefinitionInput['model'],
+      id: workflowPathId(targetId),
+      name: targetName.trim() || t('workflow.designer.untitled'),
+      groupName: groupName.value,
+      icon: icon.value,
+      model: targetModel as unknown as WfDefinitionInput['model'],
     })
-    message.success(t('common.success'))
-    setTabTitle(name.value)
+    if (!options?.quiet) message.success(t('common.success'))
+    if (isViewing(targetId)) setTabTitle(targetName)
     return true
   } catch (e) {
-    message.error(translateError(e))
+    message.error(translateError(withDesignerNodeName(e, targetModel.root)))
     return false
   } finally {
     saving.value = false
@@ -141,10 +189,27 @@ async function save(): Promise<boolean> {
 }
 
 async function publish() {
-  if (!defId.value) return
-  if (!await save()) return
-  const ok = await run(() => wfDefinitionApi.publish(defId.value!), t('workflow.designer.published'))
-  if (ok) await load(defId.value)
+  const targetId = defId.value
+  if (!targetId) return
+  const targetRoot = model.value.root
+  serverNodeErrors.value = {}
+  // 发布成功自己有提示,这里不再叠一条「操作成功」。
+  if (!await save({ quiet: true })) return
+  if (!isViewing(targetId)) return
+  try {
+    await wfDefinitionApi.publish(targetId)
+    if (!isViewing(targetId)) return
+    message.success(t('workflow.designer.published'))
+    await load(targetId)
+  } catch (e) {
+    if (!isViewing(targetId)) return
+    const named = withDesignerNodeName(e, targetRoot)
+    const nodeId = e instanceof ApiError ? String(e.args?.nodeId ?? '') : ''
+    if (nodeId) serverNodeErrors.value = { [nodeId]: translateError(named) }
+    // 内容没变不会生成新版本,这是提示而不是失败。
+    const notice = e instanceof ApiError && e.code === 48052 ? message.warning : message.error
+    notice(translateError(named))
+  }
 }
 
 async function createDraft() {
@@ -155,12 +220,12 @@ async function createDraft() {
   }
   creating.value = true
   try {
-    const id = Number(await wfDefinitionApi.add({
+    const id = normalizeWfId(await wfDefinitionApi.add({
       name: n,
       model: createDefaultModel() as unknown as WfDefinitionInput['model'],
     }))
+    if (id == null) throw new Error('Invalid workflow definition id')
     await router.replace({ query: { ...route.query, id: String(id) } })
-    await load(id)
   } catch (e) {
     message.error(translateError(e))
   } finally {
@@ -190,7 +255,7 @@ function onBack() {
           :placeholder="t('workflow.designer.name')"
         />
         <n-space :size="8">
-          <n-button :loading="saving" @click="save">
+          <n-button :loading="saving" @click="save()">
             <template #icon><AppIcon icon="ph:floppy-disk" :size="16" /></template>
             {{ t('common.save') }}
           </n-button>
@@ -227,6 +292,7 @@ function onBack() {
                 :model="model"
                 :selected-id="selectedId"
                 :error-ids="errorIds"
+                :error-messages="errorMessages"
                 @update:model="model = $event"
                 @select="onSelect"
               />

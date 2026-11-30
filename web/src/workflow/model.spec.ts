@@ -30,7 +30,38 @@ describe('workflow/model M1 chain', () => {
     expect(m.version).toBe(1)
     expect(m.root.type).toBe('start')
     expect(m.root.next).toBeNull()
-    expect(validateModel(m)).toEqual([])
+    expect(validateModel(m)).toEqual([{ code: 'approvalRequired' }])
+  })
+
+  it('accepts webhook and ai decision without an approval node', () => {
+    const webhook = createDefaultModel()
+    webhook.root.next = createWebhookNode({
+      id: 'webhook',
+      props: { webhookUrl: 'https://example.com/hook' },
+    })
+    expect(validateModel(webhook)).toEqual([])
+
+    const ai = createDefaultModel()
+    ai.root.next = { id: 'ai', type: 'aiDecision', name: 'AI', next: null }
+    expect(validateModel(ai)).toEqual([])
+
+    const ccOnly = createDefaultModel()
+    ccOnly.root.next = createCcNode({
+      id: 'cc',
+      props: { assignee: { provider: 'user', params: { userIds: [1] } } },
+    })
+    expect(validateModel(ccOnly)).toEqual([{ code: 'approvalRequired' }])
+
+    const branched = createDefaultModel()
+    const branch = createBranchNode({ id: 'branch' })
+    // #58:新建分支臂默认是空条件组,发布前必须填条件;这里补一个有效条件,只验证本用例关注的结构。
+    branch.conditions![0]!.expr = { field: 'amount', op: 'gt', value: 1 }
+    branch.conditions![0]!.next = createWebhookNode({
+      id: 'arm-webhook',
+      props: { webhookUrl: 'https://example.com/hook' },
+    })
+    branched.root.next = branch
+    expect(validateModel(branched)).toEqual([])
   })
 
   it('insert approval then cc keeps serial order', () => {
@@ -40,7 +71,7 @@ describe('workflow/model M1 chain', () => {
     expect(insertAfter(m.root, m.root.id, ap)).toBe(true)
     expect(insertAfter(m.root, ap.id, cc)).toBe(true)
     expect(flattenChain(m.root).map((n) => n.type)).toEqual(['start', 'approval', 'cc'])
-    expect(validateModel(m)).toEqual([])
+    expect(validateModel(m)).toEqual([{ code: 'assigneeUsersRequired', nodeId: cc.id }])
   })
 
   it('removeNode cannot delete start', () => {
@@ -190,13 +221,58 @@ describe('workflow/model M2a tree', () => {
   it('validates a branch tree and detects duplicate node ids across arm and main chains', () => {
     const model = createDefaultModel()
     const branch = createBranchNode({ id: 'branch' })
+    // #58:新建分支臂默认是空条件组,发布前必须填条件;这里补一个有效条件,只验证本用例关注的结构。
+    branch.conditions![0]!.expr = { field: 'amount', op: 'gt', value: 1 }
     branch.conditions![0]!.next = createApprovalNode({ id: 'shared' })
-    branch.next = createCcNode({ id: 'merge' })
+    branch.next = createCcNode({
+      id: 'merge',
+      props: { assignee: { provider: 'user', params: { userIds: [1] } } },
+    })
     model.root.next = branch
 
     expect(validateModel(model)).toEqual([])
     branch.next.id = 'shared'
     expect(validateModel(model)).toContainEqual({ code: 'duplicateNodeId', nodeId: 'shared' })
+  })
+
+  it('rejects condition fields missing from the form schema', () => {
+    const model = createDefaultModel()
+    const branch = createBranchNode({ id: 'branch' })
+    const armId = branch.conditions![0]!.id
+    branch.conditions![0]!.expr = {
+      logic: 'and',
+      children: [{ field: 'amount', op: 'gt', value: 100 }],
+    }
+    model.root.next = branch
+    branch.next = createApprovalNode({ id: 'approval' })
+    model.formSchema = {
+      version: 1,
+      fields: [{ key: 'reason', label: '事由', type: 'text', required: false }],
+    }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionFieldUnknown', nodeId: 'branch', armId })
+
+    branch.conditions![0]!.expr = { field: 'reason', op: 'eq', value: 'ok' }
+    expect(validateModel(model)).toEqual([])
+
+    model.formSchema = null
+    branch.conditions![0]!.expr = { field: 'amount', op: 'gt', value: 100 }
+    expect(validateModel(model)).toEqual([])
+
+    branch.conditions![0]!.expr = { field: '', op: 'eq', value: '10000' }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionFieldRequired', nodeId: 'branch', armId })
+    branch.conditions![0]!.expr = { field: '   ', op: 'eq', value: '10000' }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionFieldRequired', nodeId: 'branch', armId })
+    branch.conditions![0]!.expr = { op: 'eq', value: '10000' }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionFieldRequired', nodeId: 'branch', armId })
+    branch.conditions![0]!.expr = { logic: 'or', children: [{ field: 'amount', op: 'gt', value: 1 }, { logic: 'and', children: [{ field: '', op: 'eq', value: 1 }] }] }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionFieldRequired', nodeId: 'branch', armId })
+    // #58:空条件组(含嵌套空组)运行时恒不成立,会静默走默认臂;与后端 conditionGroupEmpty 对齐,发布前拦截。
+    branch.conditions![0]!.expr = { logic: 'and', children: [] }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionGroupEmpty', nodeId: 'branch', armId })
+    branch.conditions![0]!.expr = { logic: 'or', children: [{ field: 'amount', op: 'gt', value: 1 }, { logic: 'and', children: [] }] }
+    expect(validateModel(model)).toContainEqual({ code: 'conditionGroupEmpty', nodeId: 'branch', armId })
+    branch.conditions![0]!.expr = { logic: 'and', children: [{ field: 'amount', op: 'gt', value: 1 }] }
+    expect(validateModel(model)).toEqual([])
   })
 
   it('requires branch arms and exactly one default arm', () => {
@@ -283,7 +359,10 @@ describe('workflow/model M3a-2 parallel schema', () => {
 
   it('flattens arms before the join successor and accepts empty arms', () => {
     const emptyArm: WfParallelArm = { id: 'empty', name: '空臂', next: null }
-    const join = createCcNode({ id: 'join' })
+    const join = createCcNode({
+      id: 'join',
+      props: { assignee: { provider: 'user', params: { userIds: ['8'] } } },
+    })
     const parallel: WfNode = {
       id: 'parallel',
       type: 'parallel',
@@ -376,6 +455,8 @@ describe('workflow/model approval ratio', () => {
     model.root.next = approval
 
     expect(validateModel(model)).toEqual([])
+    approval.props!.allPassRatio = null as unknown as number
+    expect(validateModel(model)).toEqual([])
     approval.props!.allPassRatio = 0
     expect(validateModel(model)).toContainEqual({ code: 'allPassRatioInvalid', nodeId: 'approval' })
     approval.props!.mode = 'seq'
@@ -383,6 +464,44 @@ describe('workflow/model approval ratio', () => {
     expect(validateModel(model)).toContainEqual({ code: 'allPassRatioInvalid', nodeId: 'approval' })
     approval.props!.mode = 'any'
     expect(validateModel(model)).toEqual([])
+  })
+
+  it('accepts a countersign inside a condition branch when the ratio is null', () => {
+    const model = createDefaultModel()
+    const countersign = createApprovalNode({
+      id: 'finance',
+      name: '财务会签',
+      props: {
+        assignee: { provider: 'user', params: { userIds: [101, 102] } },
+        mode: 'all',
+        allPassRatio: null as unknown as number,
+      },
+    })
+    model.root.next = createBranchNode({
+      id: 'amount-branch',
+      name: '金额',
+      conditions: [
+        {
+          id: 'gt-5000',
+          name: '大于5000',
+          isDefault: false,
+          expr: { field: 'amount', op: 'gt', value: 5000 },
+          next: countersign,
+        },
+        { id: 'default', name: '默认', isDefault: true, expr: null, next: null },
+      ],
+    })
+    model.formSchema = {
+      version: 1,
+      fields: [{ key: 'amount', label: '金额', type: 'money', required: true }],
+    }
+
+    expect(validateModel(model)).toEqual([])
+    countersign.props!.mode = 'seq'
+    expect(validateModel(model)).toEqual([])
+    countersign.props!.allPassRatio = 0
+    countersign.props!.mode = 'all'
+    expect(validateModel(model)).toContainEqual({ code: 'allPassRatioInvalid', nodeId: 'finance' })
   })
 })
 
@@ -451,12 +570,45 @@ describe('workflow/model M3a-2 webhook', () => {
   it('keeps legacy start, approval, cc, and branch models valid', () => {
     const model = createDefaultModel()
     const approval = createApprovalNode({ id: 'approval' })
-    const cc = createCcNode({ id: 'cc' })
+    const cc = createCcNode({
+      id: 'cc',
+      props: { assignee: { provider: 'user', params: { userIds: [1] } } },
+    })
     const branch = createBranchNode({ id: 'branch' })
+    // #58:新建分支臂默认是空条件组,发布前必须填条件;这里补一个有效条件,只验证本用例关注的结构。
+    branch.conditions![0]!.expr = { field: 'amount', op: 'gt', value: 1 }
     model.root.next = approval
     approval.next = cc
     cc.next = branch
 
     expect(validateModel(model)).toEqual([])
+  })
+
+  it('rejects an approval or cc node that has no usable assignee', () => {
+    const model = createDefaultModel()
+    model.root.next = {
+      id: 'bare',
+      type: 'approval',
+      name: '空审批',
+      props: {},
+      next: createCcNode({ id: 'empty-cc' }),
+    }
+    expect(validateModel(model)).toEqual([
+      { code: 'assigneeRequired', nodeId: 'bare' },
+      { code: 'assigneeUsersRequired', nodeId: 'empty-cc' },
+    ])
+
+    model.root.next = createApprovalNode({
+      id: 'members',
+      props: { assignee: { provider: 'user', params: { userId: '0' } } },
+    })
+    expect(validateModel(model)).toEqual([{ code: 'assigneeUsersRequired', nodeId: 'members' }])
+
+    model.root.next = createApprovalNode({
+      id: 'leader',
+      props: { assignee: { provider: 'leader', params: { level: 1 } } },
+    })
+    expect(validateModel(model)).toEqual([])
+    expect(createApprovalNode().props?.nobody).toBe('block')
   })
 })

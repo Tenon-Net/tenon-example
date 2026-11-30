@@ -50,6 +50,23 @@ for (const account of ['总部管理员', '华南区域经理', '深圳专员'])
   })
 }
 
+for (const skin of ['light-brand', 'product']) {
+  test(`CRM login remains usable in the ${skin} skin on mobile`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript((value) => localStorage.setItem('login-skin', value), skin)
+    await page.goto('/login')
+    await expect(page.locator('.lf-trial-btn')).toHaveCount(3)
+    await expect(page.locator('.lf-trial')).not.toContainText('superAdmin')
+    const overflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    expect(overflows).toBe(false)
+    await login(page, '深圳专员', 'Trial@123456')
+    await expect(page).toHaveURL(/\/crm\/customer/)
+    const baseline = JSON.parse(readFileSync(state, 'utf8'))
+    await expect(page.locator('.n-alert').first()).toContainText('深圳分公司')
+    await expect(page.locator('.n-alert').first()).toContainText(String(baseline.crm['深圳专员'].ids.length))
+  })
+}
+
 async function selectOption(page: Page, select: Locator, text: RegExp) {
   await select.locator('.n-base-selection').click()
   await page.locator('.n-base-select-option:visible').filter({ hasText: text }).first().click()

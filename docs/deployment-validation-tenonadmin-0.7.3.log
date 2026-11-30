@@ -1,0 +1,84 @@
+TenonAdmin 0.7.3 deployment acceptance — 2026-10-26 UTC
+Framework: v0.7.3 / 8b5d641d390d190c08d259be0020dbd054165620
+Source archive: a66573326a6d5b2a3f5984080fce404758080416467a976ace4b67dbd7f849f1
+Database backup: 635b0abb8b17a27f7157c5b9558cec3d3050d37611af9080e1c52a01b2c567e2
+Backend image: sha256:b62d244ba16262294360e5d5516745cd08ae12dd17a94de3035e5b831c1d0eff
+Frontend image: sha256:a753fde1963fd979b8c1f7264f969886784dd959a805627878b535c36766ef2f
+
+[http-before]
+PASS before /health 200
+PASS before /health/ready 200
+PASS before 总部管理员 total 214 scope 0 defaultModule 1
+PASS before 华南区域经理 total 128 scope 1 defaultModule 1000
+PASS before 深圳专员 total 42 scope 2 defaultModule 1000
+PASS before CRM visible IDs, scopes, modules; cross-scope refusal; read-only CRM/system/workflow; import dry-run; exports
+
+[mysql-preflight-final]
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_user 9 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_role 3 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_org 8 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_menu 45 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_role_menu 156 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_user_role 3 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_role_data_scope 3 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 sys_config 0 original rows preserved
+PASS SQL tenon_example_073_preflight_20261026_005706 biz_crm_customer 215 original rows preserved
+PASS migration: 17 workflow tables, 35 menus, no trial workflow grants, both job-log indexes
+PASS: isolated MySQL migration, exact original rows and public HTTP data preserved; precisely three published menu additions permitted
+
+[rollout]
+ Container tenon-example-app-1 Stopping 
+ Container tenon-example-app-1 Stopped 
+PASS SQL tenon_example sys_user 9 baseline rows
+PASS SQL tenon_example sys_role 3 baseline rows
+PASS SQL tenon_example sys_org 8 baseline rows
+PASS SQL tenon_example sys_menu 42 baseline rows
+PASS SQL tenon_example sys_role_menu 156 baseline rows
+PASS SQL tenon_example sys_user_role 3 baseline rows
+PASS SQL tenon_example sys_role_data_scope 3 baseline rows
+PASS SQL tenon_example sys_config 0 baseline rows
+PASS SQL tenon_example biz_crm_customer 215 baseline rows
+Consistent database backup complete 635b0abb8b17a27f7157c5b9558cec3d3050d37611af9080e1c52a01b2c567e2
+ Container tenon-example-app-1 Recreate 
+ Container tenon-example-app-1 Recreated 
+ Container tenon-example-web-1 Recreate 
+ Container tenon-example-web-1 Recreated 
+ Container tenon-example-app-1 Starting 
+ Container tenon-example-app-1 Started 
+ Container tenon-example-web-1 Starting 
+ Container tenon-example-web-1 Started 
+Waiting for upgraded app readiness 0
+Upgraded app ready 2026-10-26T01:06:27.536737+00:00
+PASS SQL tenon_example sys_user 9 original rows preserved
+PASS SQL tenon_example sys_role 3 original rows preserved
+PASS SQL tenon_example sys_org 8 original rows preserved
+PASS SQL tenon_example sys_menu 45 original rows preserved
+PASS SQL tenon_example sys_role_menu 156 original rows preserved
+PASS SQL tenon_example sys_user_role 3 original rows preserved
+PASS SQL tenon_example sys_role_data_scope 3 original rows preserved
+PASS SQL tenon_example sys_config 0 original rows preserved
+PASS SQL tenon_example biz_crm_customer 215 original rows preserved
+PASS migration: 17 workflow tables, 35 menus, no trial workflow grants, both job-log indexes
+PASS deployment: all seven packages 0.7.3; original data preserved; HTTP/read-only/dry-run checks passed; DB/Redis/config/proxy unchanged
+
+[data-preservation-final]
+PASS SQL tenon_example sys_user 9 original rows preserved
+PASS SQL tenon_example sys_role 3 original rows preserved
+PASS SQL tenon_example sys_org 8 original rows preserved
+PASS SQL tenon_example sys_menu 42 original rows preserved
+PASS SQL tenon_example sys_role_menu 156 original rows preserved
+PASS SQL tenon_example sys_user_role 3 original rows preserved
+PASS SQL tenon_example sys_role_data_scope 3 original rows preserved
+PASS SQL tenon_example sys_config 0 original rows preserved
+PASS SQL tenon_example biz_crm_customer 215 original rows preserved
+PASS migration: 17 workflow tables, 35 menus, no trial workflow grants, both job-log indexes
+PASS: owned preflight database removed; original dump/results retained; production database unchanged
+
+[browser]
+PASS public Chromium login 总部管理员 count 214 version 0.7.3; no CRUD buttons or uncaught errors
+PASS public Chromium login 华南区域经理 count 128 version 0.7.3; no CRUD buttons or uncaught errors
+PASS public Chromium login 深圳专员 count 42 version 0.7.3; no CRUD buttons or uncaught errors
+PASS public HTTPS /health 200
+PASS public HTTPS /health/ready 200
+PASS public HTTPS /login 200
+

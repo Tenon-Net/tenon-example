@@ -1,0 +1,182 @@
+TenonAdmin 0.7.3 consumer validation — 2026-10-25 Asia/Shanghai
+Source: v0.7.3 / 8b5d641d390d190c08d259be0020dbd054165620
+Raw private logs: /tmp/tenon-example-073-fb5i83_r/logs/
+
+$ dotnet restore
+  Determining projects to restore...
+  Restored /home/shiny/project/github/tenon-example/tenon-example.csproj (in 9.08 sec).
+
+$ dotnet build -c Release --no-restore
+  tenon-example -> /home/shiny/project/github/tenon-example/bin/Release/net10.0/tenon-example.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.41
+
+$ dotnet test tests/tenon-example.Tests -c Release --no-restore
+  tenon-example -> /home/shiny/project/github/tenon-example/bin/Release/net10.0/tenon-example.dll
+  tenon-example.Tests -> /home/shiny/project/github/tenon-example/tests/tenon-example.Tests/bin/Release/net10.0/tenon-example.Tests.dll
+Test run for /home/shiny/project/github/tenon-example/tests/tenon-example.Tests/bin/Release/net10.0/tenon-example.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    32, Skipped:     0, Total:    32, Duration: 3 s - tenon-example.Tests.dll (net10.0)
+
+$ npm install
+
+added 272 packages, and audited 273 packages in 7s
+
+45 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (2 moderate, 4 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+$ npm run gen:api
+
+> tenon-admin-web@0.7.3 gen:api
+> node scripts/gen-api.mjs
+
+✨ openapi-typescript 7.13.0
+🚀 http://127.0.0.1:53211/openapi/v1.json → src/api/schema.d.ts [1.2s]
+
+$ npm run gen:icons
+
+> tenon-admin-web@0.7.3 gen:icons
+> node scripts/generate-icon-subset.mjs
+
+Generated src/assets/icons.generated.json with 126 referenced icons.
+
+$ npm run typecheck
+
+> tenon-admin-web@0.7.3 typecheck
+> vue-tsc --noEmit
+
+$ npm run lint
+
+> tenon-admin-web@0.7.3 lint
+> oxlint
+
+$ npm test -- --maxWorkers=1
+
+> tenon-admin-web@0.7.3 test
+> vitest run --maxWorkers=1
+
+
+ RUN  v4.1.11 /home/shiny/project/github/tenon-example/web
+
+
+ Test Files  69 passed (69)
+      Tests  343 passed (343)
+   Start at  21:29:13
+   Duration  62.77s (transform 4.82s, setup 0ms, import 24.48s, tests 8.56s, environment 18.90s)
+
+$ python3 tests/verify_sqlite_upgrade.py <stopped-baseline.db> <upgraded.db>
+PASS: sys_user: 8 original rows preserved
+PASS: sys_role: 8 original rows preserved
+PASS: sys_org: 9 original rows preserved
+PASS: sys_menu: 44 original rows preserved
+PASS: sys_role_menu: 200 original rows preserved
+PASS: sys_user_role: 8 original rows preserved
+PASS: sys_role_data_scope: 8 original rows preserved
+PASS: sys_config: 1 original rows preserved
+PASS: biz_crm_customer: 215 original rows preserved
+PASS: four repaired permission seeds, 17 workflow tables, 35 non-conflicting menus including intervention grants, no workflow trial grants, integrity_check=ok
+
+$ [baseline] python3 tests/verify_upgrade.py seed
+PASS: old-version representative user/role/org/customer/menu/grants/config created via HTTP
+
+$ [baseline] python3 tests/verify_upgrade.py crm
+PASS: CRM HTTP login/default module/filter/page/detail/IDOR/preview/validation/dry-run/scoped export; baseline sets match
+
+$ [baseline] python3 tests/verify_upgrade.py workflow
+PASS: ordinary manager create/publish, ordinary applicant start, designated approver approve/reject, RBAC/participant isolation, idempotent start/handle
+
+$ [baseline] python3 tests/verify_upgrade.py definition-rbac
+Definition RBAC: grant=GET:/api/v1/workflow/definition/{id:long}, HTTP=200, code=0
+Definition RBAC: grant=GET:/api/v1/workflow/definition/versions/{id:long}, HTTP=200, code=0
+PASS: definition detail/version grants authorize the manager, not an ungranted user
+
+$ [baseline] python3 tests/verify_upgrade.py persisted
+PASS: pending task, approved/rejected results and exact histories survive host restart
+
+$ [upgrade] python3 tests/verify_upgrade.py crm
+PASS: CRM HTTP login/default module/filter/page/detail/IDOR/preview/validation/dry-run/scoped export; baseline sets match
+
+$ [upgrade] python3 tests/verify_upgrade.py definition-rbac
+Definition RBAC: grant=GET:/api/v1/workflow/definition/{id:long}, HTTP=200, code=0
+Definition RBAC: grant=GET:/api/v1/workflow/definition/versions/{id:long}, HTTP=200, code=0
+PASS: definition detail/version grants authorize the manager, not an ungranted user
+
+$ [upgrade] python3 tests/verify_upgrade.py persisted
+PASS: pending task, approved/rejected results and exact histories survive host restart
+
+$ [restart] python3 tests/verify_upgrade.py crm
+PASS: CRM HTTP login/default module/filter/page/detail/IDOR/preview/validation/dry-run/scoped export; baseline sets match
+
+$ [restart] python3 tests/verify_upgrade.py definition-rbac
+Definition RBAC: grant=GET:/api/v1/workflow/definition/{id:long}, HTTP=200, code=0
+Definition RBAC: grant=GET:/api/v1/workflow/definition/versions/{id:long}, HTTP=200, code=0
+PASS: definition detail/version grants authorize the manager, not an ungranted user
+
+$ [restart] python3 tests/verify_upgrade.py persisted
+PASS: pending task, approved/rejected results and exact histories survive host restart
+
+$ [demo] python3 tests/verify_upgrade.py demo
+PASS: demo rejects workflow writes (including superadmin), preserves CRM reads/import dry-run/export
+
+$ [fresh] python3 tests/verify_upgrade.py seed
+PASS: old-version representative user/role/org/customer/menu/grants/config created via HTTP
+
+$ [fresh] python3 tests/verify_upgrade.py crm
+PASS: CRM HTTP login/default module/filter/page/detail/IDOR/preview/validation/dry-run/scoped export; baseline sets match
+
+$ [fresh] python3 tests/verify_upgrade.py workflow
+PASS: ordinary manager create/publish, ordinary applicant start, designated approver approve/reject, RBAC/participant isolation, idempotent start/handle
+
+$ [fresh] python3 tests/verify_upgrade.py definition-rbac
+Definition RBAC: grant=GET:/api/v1/workflow/definition/{id:long}, HTTP=200, code=0
+Definition RBAC: grant=GET:/api/v1/workflow/definition/versions/{id:long}, HTTP=200, code=0
+INFO: honoring server rate-limit backoff (1s)
+PASS: definition detail/version grants authorize the manager, not an ungranted user
+
+$ [fresh] python3 tests/verify_upgrade.py persisted
+PASS: pending task, approved/rejected results and exact histories survive host restart
+
+$ npm run build
+Generated src/assets/icons.generated.json with 126 referenced icons.
+✓ built in 2.57s
+(!) Some chunks are larger than 500 kB after minification. Consider:
+
+$ TENON_E2E_BROWSER=/usr/bin/google-chrome npm run test:e2e
+Running 20 tests using 1 worker
+  ✓   1 e2e/login-totp.spec.ts:47:1 › login TOTP challenge (40018) completes and enters app (3.7s)
+  ✓   2 e2e/login-totp.spec.ts:78:1 › login force-MFA unbound (40020) shows bind Modal, not always-on login link (3.3s)
+  ✓   3 e2e/mfa-bind.spec.ts:9:1 › MFA bind: self-service account+password → authenticator → recovery codes (5.5s)
+  ✓   4 e2e/mfa-bind.spec.ts:38:1 › MFA bind: empty recoveryCodes never shows success screen (2.9s)
+  ✓   5 e2e/module-switch.spec.ts:22:1 › 切换应用:首页跟着应用变,切回来后菜单还点得开 (14.7s)
+  ✓   6 e2e/module-switch.spec.ts:71:1 › 默认应用:选择页能改默认,F5 也不会被弹回首页 (6.4s)
+  ✓   7 e2e/rbac-permission.spec.ts:50:3 › RBAC 权限 › 超管给角色授权菜单 → 该用户登录后只看到被授权的菜单 (17.3s)
+  ✓   8 e2e/rbac-permission.spec.ts:96:3 › RBAC 权限 › 未授权菜单的用户 → 连应用都进不去,停在门户空态 (3.7s)
+  ✓   9 e2e/rbac-permission.spec.ts:113:3 › RBAC 权限 › 授权用户 → UserPicker 种子关联正确回显 (9.4s)
+  ✓  10 e2e/rbac-permission.spec.ts:133:3 › RBAC 权限 › 授权用户 → 添加用户 → 保存 → 回显 → 还原 (13.4s)
+  ✓  11 e2e/upgrade.spec.ts:26:1 › fresh consumer host health/readiness and CRM + workflow OpenAPI discovery (956ms)
+  ✓  12 e2e/upgrade.spec.ts:38:3 › CRM browser regression: 总部管理员 (48.5s)
+  ✓  13 e2e/upgrade.spec.ts:38:3 › CRM browser regression: 华南区域经理 (6.9s)
+  ✓  14 e2e/upgrade.spec.ts:38:3 › CRM browser regression: 深圳专员 (6.8s)
+  ✓  15 e2e/upgrade.spec.ts:54:3 › CRM login remains usable in the light-brand skin on mobile (6.2s)
+  ✓  16 e2e/upgrade.spec.ts:54:3 › CRM login remains usable in the product skin on mobile (6.7s)
+  ✓  17 e2e/upgrade.spec.ts:80:1 › ordinary manager designs and publishes with the shipped workflow grants (14.9s)
+  ✓  18 e2e/upgrade.spec.ts:111:1 › ordinary applicant starts, assigned approver handles, applicant reads history in the browser (24.4s)
+  ✓  19 e2e/upgrade.spec.ts:147:1 › all shipped workflow menu components resolve in their owning framework modules (26.7s)
+  ✓  20 e2e/workbench.spec.ts:9:1 › 工作台:四个数字来自接口,趋势图横轴是最近 7 天真实日期 (9.8s)
+  20 passed (4.2m)
+Exit code: 0

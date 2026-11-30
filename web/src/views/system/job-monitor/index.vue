@@ -2,51 +2,41 @@
 // 任务监控(G7)= 4 张 stat 卡 + 近 14 日成败趋势 + 即将执行 + 集群节点,整页吃一个 dashboard 端点。
 // 15 秒轮询:页面被 keep-alive,切走的标签没必要继续打点 → onDeactivated 也要停,回来再启;
 // onUnmounted 兜底清定时器,防组件销毁后计时器泄漏还在发请求。
-import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { NGrid, NGi, NCard, NSpin, NTag, NDataTable, useMessage, type DataTableColumns } from 'naive-ui'
-import { Icon } from '@iconify/vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { useI18n } from 'vue-i18n'
 import BaseChart from '@/components/Chart/index.vue'
 import type { EChartsOption } from 'echarts'
 import { jobApi } from '@/api'
 import { translateError } from '@/utils/error'
 import type { JobDashboard, JobNodeItem, JobUpcomingItem } from '@/types/api'
+import { createSerialPoller } from './poller'
 
 const { t } = useI18n()
 const message = useMessage()
 
 const data = ref<JobDashboard | null>(null)
-const loading = ref(true)
+const loading = shallowRef(true)
 
-async function load(silent = true) {
-  try {
-    data.value = await jobApi.dashboard()
-  } catch (e) {
+const poller = createSerialPoller({
+  intervalMs: 15_000,
+  fetch: () => jobApi.dashboard(),
+  apply: (value) => {
+    data.value = value
+    loading.value = false
+  },
+  onError: (e, silent) => {
     // 首次失败要让用户知道;轮询失败静默(网络抖一下不必每 15 秒糊一脸红)
     if (!silent) message.error(translateError(e))
-  } finally {
     loading.value = false
-  }
-}
-
-let timer: number | null = null
-function start() {
-  if (timer != null) return
-  timer = window.setInterval(() => void load(), 15_000)
-}
-function stop() {
-  if (timer != null) {
-    window.clearInterval(timer)
-    timer = null
-  }
-}
-onMounted(() => {
-  void load(false)
-  start()
+  },
 })
-onActivated(start)
-onDeactivated(stop)
-onUnmounted(stop)
+
+onMounted(() => poller.start(false))
+onActivated(() => poller.start(false))
+onDeactivated(poller.stop)
+onUnmounted(poller.stop)
 
 /** 计数未到位时显示 —,而不是先闪个 0。 */
 const num = (v: number | undefined) => (v === undefined ? '—' : v)
@@ -115,7 +105,7 @@ const nodeColumns: DataTableColumns<JobNodeItem> = [
       <n-gi v-for="s in stats" :key="s.key">
         <n-card :bordered="true">
           <div class="stat">
-            <div class="stat-ico" :style="{ color: s.color }"><Icon :icon="s.icon" :width="28" /></div>
+            <div class="stat-ico" :style="{ color: s.color }"><AppIcon :icon="s.icon" :size="28" /></div>
             <div>
               <div class="stat-val tabular">{{ s.value }}</div>
               <div class="stat-label">{{ t(`job.monitor.${s.key}`) }}</div>

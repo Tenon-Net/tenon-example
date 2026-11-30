@@ -81,13 +81,16 @@ public class CrmSeedIdempotencyTests
         Assert.True(db.DbMaintenance.IsAnyTable("wf_task", false));
         Assert.Equal(1, await db.Queryable<SysModule>().CountAsync(m => m.Id == 1000 && m.Code == "crm"));
         var workflowMenus = await db.Queryable<SysMenu>().Where(m => m.Id >= 48000 && m.Id < 48100).ToListAsync();
-        Assert.Equal(32, workflowMenus.Count);
+        Assert.Equal(35, workflowMenus.Count);
         Assert.Contains(workflowMenus, m => m.Id == 48000 && m.ModuleId == 1);
         Assert.Contains(workflowMenus, m => m.Id == 48050 && m.ModuleId == 2);
         Assert.Contains(workflowMenus, m => m.Id == 48003 && m.Permission == "GET:/api/v1/workflow/definition/{id:long}");
         Assert.Contains(workflowMenus, m => m.Id == 48004 && m.Permission == "GET:/api/v1/workflow/definition/versions/{id:long}");
         Assert.Contains(workflowMenus, m => m.Id == 48009 && m.Permission == "DELETE:/api/v1/workflow/definition/{id:long}");
         Assert.Contains(workflowMenus, m => m.Id == 48042 && m.Permission == "POST:/api/v1/workflow/outbox/{id:long}/replay");
+        Assert.Contains(workflowMenus, m => m.Id == 48043 && m.Permission == "POST:/api/v1/workflow/instance/force-transfer");
+        Assert.Contains(workflowMenus, m => m.Id == 48044 && m.Permission == "POST:/api/v1/workflow/instance/terminate");
+        Assert.Contains(workflowMenus, m => m.Id == 48045 && m.Permission == "POST:/api/v1/workflow/instance/skip");
         Assert.Equal(0, await db.Queryable<SysRoleMenu>().CountAsync(m => m.RoleId >= 1000 && m.RoleId <= 1002 && m.MenuId >= 48000 && m.MenuId < 48100));
         var delivery = await sp.GetRequiredService<IWfOutboxTransport>().DispatchAsync(new WfOutboxMessage
         {

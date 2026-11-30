@@ -3,9 +3,10 @@
  * 发起流程页。菜单 component 填 `workflow/start/index`;
  * 可选 `?definitionId=` 预选已发布定义。含 formComponent 挂载点 + 摘要变量(键值行)。
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch, shallowRef, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  NAlert,
   NButton,
   NCard,
   NForm,
@@ -22,7 +23,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import UserSelect from '@/components/UserSelect/index.vue'
 import { wfInstanceApi } from '@/api/workflow'
 import { translateError } from '@/utils/error'
-import type { WfStartableDefinitionDetail } from '@/types/workflow'
+import type { WfStartableDefinition, WfStartableDefinitionDetail } from '@/types/workflow'
+import type { WfId } from '@/workflow/id'
+import { isPositiveWfId, normalizeWfId, wfInstanceDetailPath } from '@/workflow/id'
+import { parseQueryApiId } from '@/utils/id'
 import { flattenChain } from '@/workflow/model'
 import { projectWfRuntimeModel } from '@/workflow/formSchema'
 import type { WfFormSchema } from '@/workflow/schema'
@@ -34,35 +38,35 @@ interface VarRow {
   value: string
 }
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
 
-const formRef = ref<FormInst | null>(null)
-const submitting = ref(false)
-const defsLoading = ref(false)
-const detailLoading = ref(false)
-const defOptions = ref<{ label: string; value: number }[]>([])
-const formComponent = ref<string | null>(null)
+const formRef = useTemplateRef<FormInst | null>('formRef')
+const submitting = shallowRef(false)
+const defsLoading = shallowRef(false)
+const detailLoading = shallowRef(false)
+const defOptions = ref<{ label: string; value: WfId; disabled?: boolean }[]>([])
+const formComponent = shallowRef<string | null>(null)
 const formSchema = ref<WfFormSchema | null>(null)
-const runtimeVariablesJson = ref<string | null>(null)
-const formRuntimeRef = ref<{ validate: () => boolean } | null>(null)
+const runtimeVariablesJson = shallowRef<string | null>(null)
+const formRuntimeRef = useTemplateRef<{ validate: () => boolean } | null>('formRuntimeRef')
 const snapshot = ref<WfStartableDefinitionDetail | null>(null)
 const requestKey = useRequestKey()
 let detailRequest = 0
 
 const form = reactive({
-  definitionId: null as number | null,
+  definitionId: null as WfId | null,
   businessKey: '',
   varRows: [{ key: '', value: '' }] as VarRow[],
-  selectedUserIdsByNode: {} as Record<string, number[]>,
+  selectedUserIdsByNode: {} as Record<string, WfId[]>,
 })
 
 const rules: FormRules = {
   definitionId: {
     required: true,
-    type: 'number',
+    validator: (_rule, value) => isPositiveWfId(value),
     message: () => t('workflow.start.definitionRequired'),
     trigger: ['change', 'blur'],
   },
@@ -113,12 +117,25 @@ function serializeVars(rows: VarRow[]): string | null {
   return Object.keys(obj).length ? JSON.stringify(obj) : null
 }
 
+function startableOption(d: WfStartableDefinition) {
+  const reason = d.unavailableReason
+  const issueKey = reason ? `workflow.designer.issue.${reason}` : ''
+  const message = issueKey && te(issueKey) ? t(issueKey) : ''
+  const node = (d.unavailableNodeName || d.unavailableNodeId || '').trim()
+  const detail = node && message ? `${node}：${message}` : message || node
+  return {
+    label: detail ? t('workflow.start.unavailable', { name: d.name ?? '', detail }) : (d.name ?? ''),
+    value: normalizeWfId(d.id),
+    disabled: Boolean(reason),
+  }
+}
+
 async function loadPublishedDefs() {
   defsLoading.value = true
   try {
     defOptions.value = (await wfInstanceApi.startable())
-      .map((d) => ({ label: d.name ?? '', value: Number(d.id) }))
-      .filter((d) => d.value > 0)
+      .map((d) => startableOption(d))
+      .filter((d): d is ReturnType<typeof startableOption> & { value: WfId } => d.value != null)
   } catch (e) {
     message.error(translateError(e))
   } finally {
@@ -126,7 +143,7 @@ async function loadPublishedDefs() {
   }
 }
 
-async function onDefinitionChange(id: number | null) {
+async function onDefinitionChange(id: WfId | null) {
   const request = ++detailRequest
   formComponent.value = null
   formSchema.value = null
@@ -158,10 +175,8 @@ watch(
 
 onMounted(async () => {
   await loadPublishedDefs()
-  const q = Number(route.query.definitionId)
-  if (Number.isFinite(q) && q > 0) {
-    form.definitionId = q
-  }
+  const id = parseQueryApiId(route.query.definitionId)
+  if (id != null) form.definitionId = id
 })
 
 async function submit() {
@@ -190,7 +205,8 @@ async function submit() {
     const result = await wfInstanceApi.start(body)
     requestKey.settle('success')
     message.success(t('workflow.start.started'))
-    await router.push(`/workflow/instance/${result.instanceId}/detail`)
+    const path = wfInstanceDetailPath(result.instanceId)
+    if (path) await router.push(path)
   } catch (e) {
     requestKey.settle(classifyOutcome(e))
     message.error(translateError(e))
@@ -211,7 +227,7 @@ function removeVarRow(i: number) {
 
 <template>
   <n-card :title="t('workflow.start.title')" :bordered="false" size="small">
-    <n-form ref="formRef" :model="form" :rules="rules" label-placement="left" label-width="120" style="max-width: 640px">
+    <n-form ref="formRef" :model="form" :rules="rules" label-placement="top" style="max-width: 640px">
       <n-form-item :label="t('workflow.start.definition')" path="definitionId">
         <n-select
           v-model:value="form.definitionId"
@@ -221,6 +237,9 @@ function removeVarRow(i: number) {
           :placeholder="t('workflow.start.definitionPlaceholder')"
         />
       </n-form-item>
+      <n-alert v-if="snapshot?.mayBlockWithoutApprover" type="warning" :bordered="false" style="margin-bottom: 12px">
+        {{ t('workflow.start.mayBlock') }}
+      </n-alert>
       <n-form-item :label="t('workflow.start.businessKey')">
         <n-input v-model:value="form.businessKey" :placeholder="t('workflow.start.businessKeyHint')" />
       </n-form-item>
@@ -246,6 +265,7 @@ function removeVarRow(i: number) {
         :label="node.name || t('workflow.start.selfSelect')"
       >
         <UserSelect
+          source="workflow"
           v-model:value="form.selectedUserIdsByNode[node.id]"
           multiple
           :placeholder="t('workflow.start.selfSelectHint')"

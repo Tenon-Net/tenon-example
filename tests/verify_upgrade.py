@@ -1,7 +1,7 @@
 """Real HTTP checks against an explicitly created, loopback-only validation host.
 
-See docs/upgrade-tenonadmin-0.7.1.md. Credentials and state stay outside git.
-Run seed with 0.6.0, crm before/after upgrade, workflow with 0.7.1,
+See docs/upgrade-tenonadmin-0.7.3.md. Credentials and state stay outside git.
+Run seed before upgrade, crm before/after upgrade, workflow on a fresh fixture,
 persisted after restart, and demo with ReadOnly + ImportDryRun enabled.
 """
 import io

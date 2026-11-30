@@ -1,6 +1,8 @@
+import type { ApiId } from './api'
+
 /** CRM 客户行(后端 tenon_example.Modules.Crm.Customer) */
 export interface Customer {
-  id: number
+  id: ApiId
   name: string
   contact: string
   phone?: string | null

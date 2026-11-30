@@ -60,8 +60,9 @@ export function validateWfFormValues(
       } else {
         const props = (field.props as { min?: number; max?: number; precision?: number } | null | undefined) ?? {}
         const precision = field.type === 'money' ? 2 : props.precision
+        const min = props.min ?? (field.type === 'money' ? 0 : undefined)
         if (precision !== undefined && !hasAtMostDecimals(value, precision)) issues.push({ key: field.key, code: 'valueInvalid' })
-        else if ((props.min !== undefined && value < props.min) || (props.max !== undefined && value > props.max)) {
+        else if ((min !== undefined && value < min) || (props.max !== undefined && value > props.max)) {
           issues.push({ key: field.key, code: 'rangeInvalid' })
         }
       }
@@ -165,6 +166,24 @@ export function formFieldValue(field: WfFormField, values: WfFormValues): unknow
 
 const formPermissionRank: Record<WfFormPermAccess, number> = { hidden: 0, readonly: 1, editable: 2 }
 
+/**
+ * 观察者(没有自己的待办或审批历史)的字段权限。
+ * 只有每个适用审批节点都明确写成 hidden 时才隐藏;没写权限的节点视为可编辑。
+ */
+export function observerHiddenFields(
+  nodes: ReadonlyArray<{ type?: string; props?: { formPerms?: WfFormFieldPerm[] | null } | null } | null | undefined>,
+  fieldKeys: readonly string[],
+): WfFormFieldPerm[] {
+  const approval = nodes.filter((node) => node?.type === 'approval')
+  if (approval.length === 0) return []
+  return fieldKeys.flatMap((field) => {
+    const hiddenEverywhere = approval.every((node) =>
+      (node?.props?.formPerms ?? []).some((permission) =>
+        permission.field === field && (permission.access ?? 'editable') === 'hidden'))
+    return hiddenEverywhere ? [{ field, access: 'hidden' as const }] : []
+  })
+}
+
 export function mergeWfFormPermissions(
   ...permissionSets: Array<readonly WfFormFieldPerm[] | null | undefined>
 ): WfFormFieldPerm[] {
@@ -185,12 +204,14 @@ export function formFieldAccess(
   field: string,
   permissions?: WfFormFieldPerm[] | null,
 ): WfFormPermAccess {
-  return permissions
-    ?.filter((permission) => permission.field === field)
-    .reduce<WfFormPermAccess>(
-      (best, permission) => formPermissionRank[permission.access ?? 'editable'] < formPermissionRank[best]
-        ? permission.access ?? 'editable'
-        : best,
-      'editable',
-    ) ?? 'editable'
+  // 未传权限(发起校验)仍按可编辑。节点给出了权限表时,没点名的字段保持只读。
+  if (permissions == null) return 'editable'
+  const matches = permissions.filter((permission) => permission.field === field)
+  if (matches.length === 0) return 'readonly'
+  return matches.reduce<WfFormPermAccess>(
+    (best, permission) => formPermissionRank[permission.access ?? 'editable'] < formPermissionRank[best]
+      ? permission.access ?? 'editable'
+      : best,
+    'editable',
+  )
 }

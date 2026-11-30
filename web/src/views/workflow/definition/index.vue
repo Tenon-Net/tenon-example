@@ -4,7 +4,7 @@
  * 「新建」与「设计」都跳设计器(`/workflow/definition/designer`,可带 `?id=`)——
  * 建草稿的逻辑留在设计器的空态里,本页不重复一份。
  */
-import { h, ref } from 'vue'
+import { h, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NDropdown, NEmpty, NSpace, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
@@ -15,13 +15,14 @@ import { useAuthStore } from '@/stores/auth'
 import { wfDefinitionApi } from '@/api/workflow'
 import { translateError } from '@/utils/error'
 import type { WfDefinitionRow } from '@/types/workflow'
+import { normalizeWfId } from '@/workflow/id'
 
 const { t } = useI18n()
 const router = useRouter()
 const message = useMessage()
 const { confirm } = useConfirm()
 const authStore = useAuthStore()
-const tableRef = ref<ProTableInst<WfDefinitionRow>>()
+const tableRef = useTemplateRef<ProTableInst<WfDefinitionRow>>('tableRef')
 
 // 后端 WfDefinitionStatus:0 草稿 / 1 已发布 / 2 停用(与 detail.vue 的实例状态同用就地数字表)。
 const DRAFT = 0
@@ -40,29 +41,35 @@ function openDesigner(r?: WfDefinitionRow) {
 }
 
 async function onPublish(r: WfDefinitionRow) {
+  const id = normalizeWfId(r.id)
+  if (id == null) return
   const ok = await confirm({
     content: t('workflow.definition.publishConfirm', { name: r.name ?? '' }),
-    action: () => wfDefinitionApi.publish(Number(r.id)),
+    action: () => wfDefinitionApi.publish(id),
     successMsg: t('workflow.definition.publishOk'),
   })
   if (ok) await tableRef.value?.refresh()
 }
 
 async function onDisable(r: WfDefinitionRow) {
+  const id = normalizeWfId(r.id)
+  if (id == null) return
   const ok = await confirm({
     content: t('workflow.definition.disableConfirm', { name: r.name ?? '' }),
     type: 'warning',
-    action: () => wfDefinitionApi.disable(Number(r.id)),
+    action: () => wfDefinitionApi.disable(id),
     successMsg: t('workflow.definition.disableOk'),
   })
   if (ok) await tableRef.value?.refresh()
 }
 
 async function onDelete(r: WfDefinitionRow) {
+  const id = normalizeWfId(r.id)
+  if (id == null) return
   const ok = await confirm({
     content: t('workflow.definition.deleteConfirm', { name: r.name ?? '' }),
     type: 'warning',
-    action: () => wfDefinitionApi.remove(Number(r.id)),
+    action: () => wfDefinitionApi.remove(id),
     successMsg: t('common.deleted'),
   })
   if (ok) await tableRef.value?.refresh()

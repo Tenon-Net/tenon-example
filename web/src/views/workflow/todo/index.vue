@@ -3,19 +3,21 @@
  * 待我审批列表。菜单 component 填 `workflow/todo/index`。
  * 行点「办理」进实例详情(`/workflow/instance/:id/detail`)。
  */
-import { h, onActivated, ref } from 'vue'
+import { h, onActivated, onDeactivated, onScopeDispose, shallowRef, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NEmpty, NSpace, NTag, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { ProTable, type ProTableColumn, type ProTableInst } from 'tenon-naive-pro-table'
 import { wfTaskApi } from '@/api/workflow'
+import { formatWorkflowDateTime } from '@/workflow/statusLabels'
+import { workflowTodoBus } from '@/composables/useRealtime'
 import { translateError } from '@/utils/error'
 import type { WfTodoItem } from '@/types/workflow'
 
 const { t } = useI18n()
 const router = useRouter()
 const message = useMessage()
-const tableRef = ref<ProTableInst<WfTodoItem>>()
+const tableRef = useTemplateRef<ProTableInst<WfTodoItem>>('tableRef')
 
 function openDetail(r: WfTodoItem) {
   void router.push({
@@ -25,8 +27,14 @@ function openDetail(r: WfTodoItem) {
 }
 
 // 列表被 keep-alive 缓存。首次激活交给 ProTable 自己拉数,从详情办理完再回来时重拉行和总数。
-const skipRefresh = ref(true)
+const skipRefresh = shallowRef(true)
+// #53:实时推送新待办/撤回/加减签时自动重拉;keep-alive 失活期间不拉,重新激活时由 onActivated 刷新。
+const active = shallowRef(true)
+onDeactivated(() => { active.value = false })
+const offTodo = workflowTodoBus.on(() => { if (active.value) void tableRef.value?.refresh() })
+onScopeDispose(offTodo)
 onActivated(() => {
+  active.value = true
   if (skipRefresh.value) {
     skipRefresh.value = false
     return
@@ -43,11 +51,25 @@ function isOverdue(r: WfTodoItem) {
 const columns: ProTableColumn<WfTodoItem>[] = [
   { key: 'definitionName', title: () => t('workflow.todo.definition'), minWidth: 160, ellipsis: { tooltip: true } },
   {
+    key: 'starterName',
+    title: () => t('workflow.todo.starter'),
+    width: 120,
+    ellipsis: { tooltip: true },
+    render: (r) => r.starterName?.trim() || '—',
+  },
+  {
+    key: 'summary',
+    title: () => t('workflow.todo.summary'),
+    minWidth: 200,
+    ellipsis: { tooltip: true },
+    render: (r) => r.summary?.trim() || '—',
+  },
+  {
     key: 'nodeName',
     title: () => t('workflow.todo.node'),
     width: 140,
     ellipsis: { tooltip: true },
-    render: (r) => r.nodeName || r.nodeId,
+    render: (r) => r.nodeName || '—',
   },
   {
     key: 'status',
@@ -70,7 +92,7 @@ const columns: ProTableColumn<WfTodoItem>[] = [
     width: 170,
     render: (r) => {
       if (!r.dueTime) return '—'
-      const text = r.dueTime.replace('T', ' ').slice(0, 16)
+      const text = formatWorkflowDateTime(r.dueTime, 'minute')
       if (!isOverdue(r)) return text
       return h(NTag, { size: 'small', type: 'warning', bordered: false }, () => `${t('workflow.todo.overdue')} ${text}`)
     },

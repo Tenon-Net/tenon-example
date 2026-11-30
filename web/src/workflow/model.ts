@@ -9,7 +9,9 @@ import {
   type WfNode,
   type WfParallelArm,
   type WfInsertableNodeType,
+  type WfConditionExpr,
 } from './schema'
+import { normalizeWfId, type WfId } from './id'
 
 let _seq = 0
 
@@ -81,7 +83,7 @@ export function createApprovalNode(partial?: Partial<WfNode>): WfNode {
     props: {
       assignee: { provider: 'leader', params: { level: 1 } },
       mode: 'any',
-      nobody: 'autoPass',
+      nobody: 'block',
       returnPolicy: 'prev',
       formPerms: [],
       ...partial?.props,
@@ -96,7 +98,7 @@ export function createCcNode(partial?: Partial<WfNode>): WfNode {
     type: 'cc',
     name: partial?.name ?? '',
     props: {
-      assignee: { provider: 'user', params: { userIds: [] as number[] } },
+      assignee: { provider: 'user', params: { userIds: [] as WfId[] } },
       ...partial?.props,
     },
     next: partial?.next ?? null,
@@ -299,6 +301,12 @@ export interface WfModelIssue {
     | 'duplicateParallelArmId'
     | 'nestedParallel'
     | 'parallelRejectTargetOutsideArm'
+    | 'assigneeRequired'
+    | 'assigneeUsersRequired'
+    | 'approvalRequired'
+    | 'conditionFieldUnknown'
+    | 'conditionFieldRequired'
+    | 'conditionGroupEmpty'
     | 'allPassRatioInvalid'
     | 'webhookUrlInvalid'
     | 'webhookMethodInvalid'
@@ -308,6 +316,49 @@ export interface WfModelIssue {
   armId?: string
   targetNodeId?: string
   type?: string
+}
+
+/** 指定成员里的正整数用户 Id。数字字符串也认。 */
+function positiveUserIds(params: Record<string, unknown> | undefined): WfId[] {
+  if (!params) return []
+  const raw = params.userIds ?? params.userId
+  const items = Array.isArray(raw) ? raw : raw == null ? [] : [raw]
+  const ids: WfId[] = []
+  for (const item of items) {
+    const id = normalizeWfId(item)
+    if (id != null) ids.push(id)
+  }
+  return ids
+}
+
+/**
+ * 会签比例。缺省和 JSON null 都表示没填，后端同样放过。
+ * 填了但不是 1–100 的整数才算不合法。
+ */
+function readAllPassRatio(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN
+  return Number.isFinite(n) ? n : Number.NaN
+}
+
+/** 条件叶子（children 为空）必须填写字段；空字段运行时恒不成立，会静默走默认臂。与后端 conditionFieldRequired 对齐。 */
+function conditionHasLeafWithoutField(expr: WfConditionExpr): boolean {
+  if (expr.children == null) return !expr.field?.trim()
+  return expr.children.some((child) => child != null && conditionHasLeafWithoutField(child))
+}
+
+/** 条件组（children 非空数组）至少要有一个条件；空组（含嵌套）运行时恒不成立，会静默走默认臂（#58）。与后端 conditionGroupEmpty 对齐。 */
+function conditionHasEmptyGroup(expr: WfConditionExpr): boolean {
+  if (expr.children == null) return false
+  const children = expr.children.filter((child) => child != null)
+  return children.length === 0 || children.some((child) => conditionHasEmptyGroup(child))
+}
+
+/** 有表单字段时，条件只能引用这些键。没有 schema 的旧模型不在这里拦截。 */
+function conditionUsesUnknownField(expr: WfBranchArm['expr'], keys: Set<string>): boolean {
+  if (!expr) return false
+  if (expr.field && !keys.has(expr.field)) return true
+  return (expr.children ?? []).some((child) => conditionUsesUnknownField(child, keys))
 }
 
 /** 与后端 ValidateModelForPublish 对齐的前端校验(保存前可选用)。 */
@@ -327,6 +378,9 @@ export function validateModel(model: WfModel): WfModelIssue[] {
     if (!nodeParallelArms.has(node.id)) nodeParallelArms.set(node.id, parallelArm)
   }
 
+  const schemaKeys = model.formSchema?.fields?.length
+    ? new Set(model.formSchema.fields.map((field) => field.key))
+    : null
   const seen = new Set<string>()
   for (const { node, parallelArm } of frames) {
     if (!node.id?.trim()) {
@@ -358,6 +412,13 @@ export function validateModel(model: WfModel): WfModelIssue[] {
           armIds.add(arm.id)
           if (!arm.isDefault && arm.expr == null) {
             issues.push({ code: 'branchArmWithoutExpr', nodeId: node.id, armId: arm.id })
+          } else if (!arm.isDefault && arm.expr && conditionHasLeafWithoutField(arm.expr)) {
+            issues.push({ code: 'conditionFieldRequired', nodeId: node.id, armId: arm.id })
+          } else if (!arm.isDefault && arm.expr && conditionHasEmptyGroup(arm.expr)) {
+            issues.push({ code: 'conditionGroupEmpty', nodeId: node.id, armId: arm.id })
+          }
+          if (schemaKeys && conditionUsesUnknownField(arm.expr, schemaKeys)) {
+            issues.push({ code: 'conditionFieldUnknown', nodeId: node.id, armId: arm.id })
           }
         }
         if (arms.filter((arm) => arm.isDefault).length !== 1) {
@@ -393,9 +454,16 @@ export function validateModel(model: WfModel): WfModelIssue[] {
         })
       }
     }
+    if (node.type === 'approval' || node.type === 'cc') {
+      const provider = node.props?.assignee?.provider?.trim()
+      if (!provider) issues.push({ code: 'assigneeRequired', nodeId: node.id })
+      else if (provider === 'user' && positiveUserIds(node.props?.assignee?.params).length === 0) {
+        issues.push({ code: 'assigneeUsersRequired', nodeId: node.id })
+      }
+    }
     if (node.type === 'approval') {
       const mode = node.props?.mode ?? 'any'
-      const ratio = node.props?.allPassRatio
+      const ratio = readAllPassRatio(node.props?.allPassRatio)
       if (
         (mode === 'all' && ratio !== undefined && (!Number.isInteger(ratio) || ratio < 1 || ratio > 100))
         || (mode === 'seq' && ratio !== undefined && ratio !== 100)
@@ -425,6 +493,10 @@ export function validateModel(model: WfModel): WfModelIssue[] {
         issues.push({ code: 'maxAttemptsOutOfRange', nodeId: node.id })
       }
     }
+  }
+  // 发起、抄送和分支/并行骨架不算执行内容。臂内的审批、Webhook、AI 决策算。
+  if (!frames.some(({ node }) => node.type === 'approval' || node.type === 'webhook' || node.type === 'aiDecision')) {
+    issues.push({ code: 'approvalRequired' })
   }
   return issues
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, provide, ref, type InjectionKey } from 'vue'
+import { computed, inject, provide, type InjectionKey, shallowRef } from 'vue'
 import { NCollapse, NCollapseItem, NDynamicTags, NInput, NInputNumber, NSelect } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import type { WfConditionExpr, WfConditionLogic, WfConditionOp } from '@/workflow/schema'
@@ -15,22 +15,17 @@ import {
   setConditionOp,
 } from '@/workflow/configuration'
 
-const props = defineProps<{
-  modelValue: WfConditionExpr
-}>()
-const emit = defineEmits<{
-  'update:modelValue': [WfConditionExpr]
-}>()
+const modelValue = defineModel<WfConditionExpr>({ required: true })
 
 const { t } = useI18n()
 
 const conditionDepthKey: InjectionKey<number> = Symbol.for('wf-condition-depth')
 const depth = inject(conditionDepthKey, 0)
 provide(conditionDepthKey, depth + 1)
-const expandedChild = ref<string | number | null>(depth === 0 ? 'child-0' : null)
+const expandedChild = shallowRef<string | number | null>(depth === 0 ? 'child-0' : null)
 
-const isGroup = computed(() => props.modelValue.children != null)
-const currentOp = computed<WfConditionOp>(() => props.modelValue.op ?? 'eq')
+const isGroup = computed(() => modelValue.value.children != null)
+const currentOp = computed<WfConditionOp>(() => modelValue.value.op ?? 'eq')
 const valueKind = computed(() => classifyConditionOp(currentOp.value))
 const logicOptions = computed(() => (['and', 'or'] as WfConditionLogic[]).map((value) => ({
   label: t(`workflow.condition.logic.${value}`),
@@ -48,40 +43,40 @@ function childSummary(child: WfConditionExpr) {
 
 function updateLogic(value: string | number | null) {
   if (value !== 'and' && value !== 'or') return
-  emit('update:modelValue', { ...props.modelValue, logic: value })
+  modelValue.value = { ...modelValue.value, logic: value }
 }
 
 function addLeaf() {
-  const result = appendConditionChild(props.modelValue, createConditionLeaf())
-  if (result) emit('update:modelValue', result)
+  const result = appendConditionChild(modelValue.value, createConditionLeaf())
+  if (result) modelValue.value = result
 }
 
 function addGroup() {
-  const result = appendConditionChild(props.modelValue, createConditionGroup())
-  if (result) emit('update:modelValue', result)
+  const result = appendConditionChild(modelValue.value, createConditionGroup())
+  if (result) modelValue.value = result
 }
 
 function updateChild(index: number, child: WfConditionExpr) {
-  const result = replaceConditionChild(props.modelValue, index, child)
-  if (result) emit('update:modelValue', result)
+  const result = replaceConditionChild(modelValue.value, index, child)
+  if (result) modelValue.value = result
 }
 
 function removeChild(index: number) {
-  const result = removeConditionChild(props.modelValue, index)
-  if (result) emit('update:modelValue', result)
+  const result = removeConditionChild(modelValue.value, index)
+  if (result) modelValue.value = result
 }
 
 function updateField(field: string) {
-  emit('update:modelValue', { ...props.modelValue, field })
+  modelValue.value = { ...modelValue.value, field }
 }
 
 function updateOp(value: string | number | null) {
   if (!isWfConditionOp(value)) return
-  emit('update:modelValue', setConditionOp(props.modelValue, value))
+  modelValue.value = setConditionOp(modelValue.value, value)
 }
 
 function updateValue(value: unknown) {
-  emit('update:modelValue', { ...props.modelValue, value })
+  modelValue.value = { ...modelValue.value, value }
 }
 </script>
 
@@ -136,9 +131,14 @@ function updateValue(value: unknown) {
             <span class="wf-condition-child-summary">{{ childSummary(child) }}</span>
           </template>
           <div class="wf-condition-child">
+          <!--
+            naive-ui 2.45 的 CollapseItemContent 以 STABLE 插槽交给内部过渡组件，父级更新不会强制重渲染内容；
+            直接读 v-for 的 child（闭包快照）会让子编辑器永远拿到旧值，输入框每次按键覆盖上一个字符。
+            这里从响应式的 modelValue 读取，让内容区自己追踪依赖并刷新。
+          -->
           <WfConditionEditor
             class="wf-condition-child-editor"
-            :model-value="child"
+            :model-value="modelValue.children![index]!"
             @update:model-value="updateChild(index, $event)"
           />
           <button

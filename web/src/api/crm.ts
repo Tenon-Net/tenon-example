@@ -4,6 +4,7 @@ import { client } from './client'
 import { pageParams, toPage, unwrap, ApiError } from './index'
 import type { Customer, CustomerInput, CustomerScope } from '@/types/crm'
 import type {
+  ApiId,
   DuplicateStrategy,
   ImportCommitResult,
   ImportPreview,
@@ -94,12 +95,12 @@ export const customerApi = {
       })
       .then((r: Parameters<typeof toPage>[0]) => toPage<Customer>(r)),
   add: (body: CustomerInput) =>
-    c.POST('/api/v1/biz/customer/add', { body }).then((r: Parameters<typeof unwrap>[0]) => unwrap<number>(r)),
-  update: (id: number, body: CustomerInput) =>
+    c.POST('/api/v1/biz/customer/add', { body }).then((r: Parameters<typeof unwrap>[0]) => unwrap<ApiId>(r)),
+  update: (id: ApiId, body: CustomerInput) =>
     c
       .PUT('/api/v1/biz/customer/{id}', { params: { path: { id } }, body })
       .then((r: Parameters<typeof unwrap>[0]) => unwrap<boolean>(r)),
-  remove: (id: number) =>
+  remove: (id: ApiId) =>
     c
       .DELETE('/api/v1/biz/customer/{id}', { params: { path: { id } } })
       .then((r: Parameters<typeof unwrap>[0]) => unwrap<boolean>(r)),

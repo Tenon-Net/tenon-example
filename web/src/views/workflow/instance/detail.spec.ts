@@ -28,6 +28,7 @@ vi.mock('@/composables/useConfirm', () => ({ useConfirm: () => ({ run: runConfir
 vi.mock('@/composables/useTabTitle', () => ({ useTabTitle: () => vi.fn() }))
 vi.mock('@/stores/tabs', () => ({ useTabsStore: () => ({ removeTab: vi.fn() }) }))
 vi.mock('@/stores/user', () => ({ useUserStore: () => ({ userInfo: { userId: 1 } }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ hasPerm: () => false }) }))
 vi.mock('@/components/DetailPage/index.vue', () => ({
   default: defineComponent({
     setup: (_, { slots }) => () => h('div', [slots.actions?.(), slots.default?.()]),
@@ -60,12 +61,12 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function mountDetail(detail: Record<string, unknown>, history: unknown[] = []) {
+async function mountDetail(detail: Record<string, unknown>, history: unknown[] = [], id: number | string = 1) {
   getInstance.mockResolvedValueOnce(detail)
   getHistory.mockResolvedValueOnce(history)
   const host = document.createElement('div')
   document.body.append(host)
-  app = createApp(Detail, { id: 1 })
+  app = createApp(Detail, { id })
   app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } }))
   app.mount(host)
   await nextTick()
@@ -74,6 +75,14 @@ async function mountDetail(detail: Record<string, unknown>, history: unknown[] =
 }
 
 describe('workflow instance detail variables', () => {
+  it('用原始十进制字符串 Id 加载详情和历史', async () => {
+    const id = '9007199254740993'
+    await mountDetail({ id, definitionName: '大 Id 流程', status: 1, hisTasks: [] }, [], id)
+
+    expect(getInstance).toHaveBeenCalledWith(id)
+    expect(getHistory).toHaveBeenCalledWith(id)
+  })
+
   it('lets the built-in form exclusively display variables while preserving consumer summaries', async () => {
     const base = {
       id: 1,
@@ -210,6 +219,90 @@ describe('workflow instance detail variables', () => {
     expect(host.textContent).not.toContain('secret')
   })
 
+  it('keeps submitted form values when the only current node is blocked and hides them', async () => {
+    const host = await mountDetail({
+      id: 1,
+      definitionId: 1,
+      definitionName: '报销',
+      status: 1,
+      starterUserId: 1,
+      variablesJson: JSON.stringify({ amount: 8000, reason: '差旅' }),
+      currentNodeIds: ['leader'],
+      visitedNodeIds: ['start', 'leader'],
+      blockedNodeIds: ['leader'],
+      hisTasks: [{ userId: 0, nodeId: 'leader', action: 11 }],
+      model: {
+        version: 1,
+        formSchema: {
+          version: 1,
+          fields: [
+            { key: 'amount', label: '金额', type: 'money', required: true },
+            { key: 'reason', label: '事由', type: 'textarea', required: true },
+          ],
+        },
+        root: {
+          id: 'start',
+          type: 'start',
+          name: '发起',
+          next: {
+            id: 'leader',
+            type: 'approval',
+            name: '直属主管V2',
+            props: {
+              formPerms: [
+                { field: 'amount', access: 'hidden' },
+                { field: 'reason', access: 'hidden' },
+              ],
+            },
+            next: null,
+          },
+        },
+      },
+    })
+
+    expect(host.textContent).toContain('金额8000')
+    expect(host.textContent).toContain('事由差旅')
+  })
+
+  it('keeps observer form values when only one current node hides the field', async () => {
+    const host = await mountDetail({
+      id: 1,
+      definitionId: 1,
+      definitionName: '报销',
+      status: 1,
+      variablesJson: JSON.stringify({ amount: 8000, reason: '差旅' }),
+      currentNodeIds: ['finance', 'hr'],
+      visitedNodeIds: ['finance', 'hr'],
+      hisTasks: [],
+      model: {
+        version: 1,
+        formSchema: {
+          version: 1,
+          fields: [
+            { key: 'amount', label: '金额', type: 'money', required: true },
+            { key: 'reason', label: '事由', type: 'textarea', required: true },
+          ],
+        },
+        root: {
+          id: 'finance',
+          type: 'approval',
+          name: '财务',
+          props: { formPerms: [{ field: 'amount', access: 'readonly' }, { field: 'reason', access: 'readonly' }] },
+          next: {
+            id: 'hr',
+            type: 'approval',
+            name: '人事',
+            props: { formPerms: [{ field: 'amount', access: 'hidden' }, { field: 'reason', access: 'hidden' }] },
+            next: null,
+          },
+        },
+      },
+    })
+
+    expect(host.textContent).toContain('金额8000')
+    expect(host.textContent).toContain('事由差旅')
+  })
+
   it('replays parallel arm state and ordered event identity', async () => {
     const host = await mountDetail({
       id: 1,
@@ -257,7 +350,7 @@ describe('workflow instance detail variables', () => {
     expect(host.textContent).toContain('arm-a')
     expect(host.textContent).toContain('臂 A')
     expect(host.textContent).toContain('等待汇合')
-    expect(host.textContent).toContain('Token #11')
+    expect(host.textContent).not.toContain('Token #11')
   })
 
   it('sends take-back to a concrete current task instead of the legacy first-task field', async () => {
@@ -316,6 +409,28 @@ describe('workflow instance detail variables', () => {
     expect(host.textContent).toContain('主管')
     expect(host.textContent).toContain('审批意见')
     expect(host.textContent).toContain('同意了')
+  })
+
+  it('labels automatic approval history as system handling', async () => {
+    const host = await mountDetail({
+      id: 1,
+      definitionName: '自动审批',
+      status: 2,
+      hisTasks: [{
+        id: 1,
+        taskId: 9,
+        nodeId: 'approval',
+        nodeName: '主管审批',
+        userId: 2,
+        operatorName: '张三',
+        isAutomatic: true,
+        action: 1,
+        createTime: '2026-09-02T00:00:00',
+      }],
+    })
+
+    expect(host.textContent).toContain('系统自动处理（代张三）')
+    expect(host.textContent).toContain('同意')
   })
 
   it('shows a retryable error when loading fails and does not pretend the detail exists', async () => {

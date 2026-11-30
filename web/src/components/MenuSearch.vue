@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, watch, shallowRef, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { NModal, NInput, NScrollbar, NEmpty } from 'naive-ui'
-import { Icon } from '@iconify/vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { onKeyStroke } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useMenuFlat, type MenuLeaf } from '@/composables/useMenuFlat'
@@ -15,9 +15,9 @@ const router = useRouter()
 const { t } = useI18n()
 const leaves = useMenuFlat()
 
-const q = ref('')
-const cursor = ref(0)
-const inputRef = ref<InstanceType<typeof NInput>>()
+const q = shallowRef('')
+const cursor = shallowRef(0)
+const inputRef = useTemplateRef<InstanceType<typeof NInput>>('inputRef')
 
 // 标题含 '.' 视为 i18n key(如 menu.dashboard)、否则为字面量——与 useMenuFlat 同一约定。
 function label(item: MenuLeaf) {
@@ -90,7 +90,7 @@ onKeyStroke('Enter', (e) => {
   <n-modal v-model:show="show" transform-origin="center">
     <div class="palette">
       <div class="search">
-        <Icon icon="ph:magnifying-glass" :width="18" class="sicon" />
+        <AppIcon icon="ph:magnifying-glass" :size="18" class="sicon" />
         <n-input
           ref="inputRef"
           v-model:value="q"
@@ -109,7 +109,7 @@ onKeyStroke('Enter', (e) => {
             @click="go(item)"
             @mouseenter="cursor = i"
           >
-            <Icon v-if="item.icon" :icon="item.icon" :width="18" class="iicon" />
+            <AppIcon v-if="item.icon" :icon="item.icon" :size="18" class="iicon" />
             <span class="ititle" v-html="highlight(item.display)" />
             <span class="ipath">{{ item.breadcrumb.join(' / ') }}</span>
           </div>

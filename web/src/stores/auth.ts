@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import type { AppModule, MenuNode } from '@/types/menu'
 import { useTabsStore } from '@/stores/tabs'
+import type { ApiId } from '@/types/api'
 
 function firstLeafPath(tree: MenuNode[]): string | undefined {
   for (const n of tree) {
@@ -21,9 +22,9 @@ function firstLeafPath(tree: MenuNode[]): string | undefined {
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     modules: [] as AppModule[],
-    currentModuleId: null as number | null,
-    // 用户的默认应用(后端 SysUser.DefaultModuleId),随 enterInitial 拉取;不持久化,仅供选择页标记。
-    defaultModuleId: null as number | null,
+    currentModuleId: null as ApiId | null,
+    // 后端配置的默认应用，仅用于门户选路和选择页标记。
+    defaultModuleId: null as ApiId | null,
     menuTree: [] as MenuNode[],
     // 登录进门户时由 useModule.enterInitial 填入(GET /personal/permissions);超管为空集 → v-auth fail-open,服务端 sadm 兜底。
     permissionCodes: [] as string[],
@@ -34,6 +35,9 @@ export const useAuthStore = defineStore('auth', {
     // v-auth 只对超管 fail-open;普通用户空集则按码匹配(必然不命中 → 隐藏),避免"空集=超管"的误放行。
     isSuperAdmin: false,
     routesReady: false,
+    // 动态路由初始化失败时保留会话，并把失败原因交给静态错误页展示/重试。
+    initializationError: '',
+    initializationRedirect: '',
   }),
   getters: {
     /**
@@ -65,7 +69,9 @@ export const useAuthStore = defineStore('auth', {
       this.permissionsLoaded = false
       this.isSuperAdmin = false
       this.routesReady = false
-      useTabsStore().clearTabs() // 登出销毁授权态时一并清标签(reset 仅登出路径调用,故不会在 F5 误清)
+      this.initializationError = ''
+      this.initializationRedirect = ''
+      useTabsStore().clearTabs()
     },
   },
   // 仅存 currentModuleId(见上方注释);routesReady/menuTree 绝不入库,否则 F5 跳过重建。

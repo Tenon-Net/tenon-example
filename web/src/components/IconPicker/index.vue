@@ -29,7 +29,7 @@ const labels = computed(() => ({
 </script>
 
 <template>
-  <!-- 选择器 chrome 用 ph(已预热,离线优先);tenon 语言包驱动全部文案 -->
+  <!-- 打开选择器时加载对应集合的完整离线目录。 -->
   <IconPicker
     v-model="model"
     :labels="labels"
