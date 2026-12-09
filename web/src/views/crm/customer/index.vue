@@ -10,6 +10,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import FormContainer from '@/components/FormContainer/index.vue'
 import ImportWizard, { type ImportWizardApi } from '@/components/ImportWizard/index.vue'
 import ExportColumnsModal from '@/components/ExportColumnsModal/index.vue'
+import SensitiveText from '@/components/SensitiveText/index.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useAuthStore } from '@/stores/auth'
 import { customerApi } from '@/api/crm'
@@ -79,7 +80,18 @@ const toInput = (r: Customer): CustomerInput => ({
 const columns: ProTableColumn<Customer>[] = [
   { key: 'name', title: () => t('crm.name'), search: true },
   { key: 'contact', title: () => t('crm.contact') },
-  { key: 'phone', title: () => t('crm.phone') },
+  {
+    key: 'phone',
+    title: () => t('crm.phone'),
+    width: 170,
+    render: (r) => h(SensitiveText, {
+      key: `phone-${String(r.id)}`,
+      value: r.phone,
+      maskKind: 'phone',
+      copyable: true,
+      autoHideMs: 30000,
+    }),
+  },
   { key: 'intendedAmount', title: () => t('crm.intendedAmount'), width: 120 },
   {
     key: 'status',

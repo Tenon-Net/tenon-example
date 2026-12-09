@@ -31,6 +31,7 @@ public sealed class CrmRoleMenuSeed : ISeedData<SysRoleMenu>
         CrmMenuSeed.CustomerImportErrorReportButtonId,
         CrmMenuSeed.CustomerImportCommitButtonId,
         CrmMenuSeed.CustomerExportButtonId,
+        CrmMenuSeed.ComponentShowcasePageMenuId,
     ];
 
     public IEnumerable<SysRoleMenu> HasData()

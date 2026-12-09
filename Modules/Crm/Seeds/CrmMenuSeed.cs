@@ -19,6 +19,7 @@ public sealed class CrmMenuSeed : ISeedData<SysMenu>
     public const long CustomerImportErrorReportButtonId = 1006;
     public const long CustomerImportCommitButtonId = 1007;
     public const long CustomerExportButtonId = 1008;
+    public const long ComponentShowcasePageMenuId = 1009;
 
     public IEnumerable<SysMenu> HasData() =>
     [
@@ -45,5 +46,20 @@ public sealed class CrmMenuSeed : ISeedData<SysMenu>
         new SysMenu { Id = CustomerImportErrorReportButtonId, ParentId = CustomerPageMenuId, Type = MenuType.Button, Title = "客户-导入错误报告", Permission = "POST:/api/v1/biz/customer/import/error-report", Sort = 6, Enabled = true },
         new SysMenu { Id = CustomerImportCommitButtonId, ParentId = CustomerPageMenuId, Type = MenuType.Button, Title = "客户-导入提交", Permission = "POST:/api/v1/biz/customer/import/commit", Sort = 7, Enabled = true },
         new SysMenu { Id = CustomerExportButtonId, ParentId = CustomerPageMenuId, Type = MenuType.Button, Title = "客户-导出", Permission = "GET:/api/v1/biz/customer/export", Sort = 8, Enabled = true },
+        new SysMenu
+        {
+            Id = ComponentShowcasePageMenuId,
+            ParentId = 0,
+            Type = MenuType.Menu,
+            Title = "组件与特性演示",
+            Permission = "",
+            Path = "/crm/showcase",
+            Component = "crm/showcase/index",
+            Icon = "ph:sparkle-duotone",
+            Sort = 2,
+            Enabled = true,
+            Visible = true,
+            ModuleId = CrmModuleSeed.ModuleId,
+        },
     ];
 }

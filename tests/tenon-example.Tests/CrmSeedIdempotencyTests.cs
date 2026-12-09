@@ -92,6 +92,11 @@ public class CrmSeedIdempotencyTests
         Assert.Contains(workflowMenus, m => m.Id == 48044 && m.Permission == "POST:/api/v1/workflow/instance/terminate");
         Assert.Contains(workflowMenus, m => m.Id == 48045 && m.Permission == "POST:/api/v1/workflow/instance/skip");
         Assert.Equal(0, await db.Queryable<SysRoleMenu>().CountAsync(m => m.RoleId >= 1000 && m.RoleId <= 1002 && m.MenuId >= 48000 && m.MenuId < 48100));
+        Assert.True(await db.Queryable<SysMenu>().AnyAsync(m => m.Id == CrmMenuSeed.ComponentShowcasePageMenuId && m.Path == "/crm/showcase"));
+        foreach (var roleId in new[] { CrmRoleSeed.HqAdminRoleId, CrmRoleSeed.SouthManagerRoleId, CrmRoleSeed.ShenzhenSpecialistRoleId })
+            Assert.True(await db.Queryable<SysRoleMenu>().AnyAsync(rm => rm.RoleId == roleId && rm.MenuId == CrmMenuSeed.ComponentShowcasePageMenuId));
+        Assert.True(await db.Queryable<SysRoleMenu>().AnyAsync(rm => rm.RoleId == CrmRoleSeed.HqAdminRoleId && rm.MenuId == 158));
+        Assert.True(await db.Queryable<SysRoleMenu>().AnyAsync(rm => rm.RoleId == CrmRoleSeed.HqAdminRoleId && rm.MenuId == 167));
         var delivery = await sp.GetRequiredService<IWfOutboxTransport>().DispatchAsync(new WfOutboxMessage
         {
             Id = 1, ExecutionId = 1, MessageType = "local-check", MessageKey = "local-check", AttemptCount = 1,

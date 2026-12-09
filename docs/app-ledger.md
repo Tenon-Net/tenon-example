@@ -2,11 +2,11 @@
 
 ## Provenance
 
-- Stable package release: `0.7.3` (`TenonAdmin` + `TenonAdmin.Excel` + `TenonAdmin.Workflow`); upgrade validation: [0.7.3](upgrade-tenonadmin-0.7.3.md)
-- TenonAdmin source: tag `v0.7.3`, commit `8b5d641d390d190c08d259be0020dbd054165620`
-- README bootstrap template artifact: `TenonAdmin.Templates@0.7.3` (downloaded and verified against the same source commit; not a runtime dependency)
-- Frontend: Vue runtime/shared changes extracted from fixed `v0.7.3`, merged with consumer CRM, quick login, Phosphor icons, brand and loopback proxy/tooling; API schema generated from this consumer
-- Public demo: `0.7.3`, deployed 2026-10-26 from the validated working-tree snapshot based on consumer `005ee73c26945f5ec8e12ce999afcdd7b83bca50`; source archive SHA-256 `a66573326a6d5b2a3f5984080fce404758080416467a976ace4b67dbd7f849f1`; see [deployment evidence](deployment-tenonadmin-0.7.3.md)
+- Stable package release: `0.8.2` (`TenonAdmin` + `TenonAdmin.Excel` + `TenonAdmin.Workflow`); upgrade validation: [0.8.2](upgrade-tenonadmin-0.8.2.md)
+- TenonAdmin source: tag `v0.8.2`, commit `a92759053d6acd41d2e7116416a68ee947eb14da`
+- README bootstrap template artifact: `TenonAdmin.Templates@0.8.2` (published against the same source commit; not a runtime dependency)
+- Frontend: Vue runtime, shared components (`ImageUpload`, `RichTextEditor`/`RichTextView`, `RegionCascader`, `SensitiveText`, `CopyText`), system governance (`permission-insight`, role matrix & clone, multi-org/expiring roles/sensitive reveal, unmounted route import/seed export), `0.8.1` job UI, and workflow changes extracted from fixed `v0.8.2`, merged with consumer CRM (enhanced with `/crm/showcase` demo page and `SensitiveText` customer phone masking), quick login, redesigned brand mark (`tenon-mark.png`), Phosphor/Lucide icons, and loopback proxy/tooling; API schema generated from this consumer
+- Public demo: `0.7.3`, deployed 2026-10-26 from the validated working-tree snapshot based on consumer `005ee73c26945f5ec8e12ce999afcdd7b83bca50`; source archive SHA-256 `a66573326a6d5b2a3f5984080fce404758080416467a976ace4b67dbd7f849f1`; see [deployment evidence](deployment-tenonadmin-0.7.3.md) (`0.8.2` is validated locally and not yet deployed)
 
 P0 was first validated against `0.3.0`; later bumps: [v0.3.1](v0.3.1-revalidation.md), [v0.3.2](v0.3.2-upgrade.md), [v0.3.3](v0.3.3-upgrade.md), [v0.5.0](v0.5.0-upgrade.md) (Excel + customer import/export dry-run), **[v0.6.0](v0.6.0-upgrade.md)** (QA36 delegation, scoped user/org lists, job catalog, frontend re-extract).
 
@@ -197,3 +197,39 @@ explicit deployment request.
 - Backup, source/image identities, private evidence and prepared rollback command:
   [deployment record](deployment-tenonadmin-0.7.3.md). No rollback was executed.
   Public workflow grants and the existing read-only policy are unchanged.
+
+## 0.8.0 Stable Consumer Upgrade
+
+Status: locally validated on 2026-12-03. No remote push or public deployment
+was executed.
+
+- Pin Core/Excel/Workflow to `0.8.0`; all seven resolved TenonAdmin packages and
+  the downloaded `TenonAdmin.Templates` artifact align with tag `v0.8.0`, commit
+  `dfd3f65dec835b7475f8395e9df1e5620f0d311e`. `MySqlConnector` resolves to
+  `2.6.2` via `TenonAdmin.SqlSugar` (clearing GHSA-473q-m89c-ghf8). Optional
+  `TenonAdmin.Integration` and `TenonAdmin.Email.MailKit` packages are not added.
+- Extract the matching Vue runtime/shared/workflow updates (`FormContainer`,
+  `UserSelect`, `utils/error.ts`, `api/workflow.ts`, `types/workflow.ts`,
+  workflow designer/start/inbox/detail/monitor views including
+  `WfAdminActionModal.vue` and `startForm.ts`, plus workflow locales) and retain
+  CRM, quick trial login, redesigned Tenon brand mark (`b50a95c`), Phosphor/Lucide
+  icons, and consumer tooling. Regenerate `src/api/schema.d.ts` from this
+  consumer host and regenerate the offline icon subset (127 referenced icons).
+- SQLite `0.7.3 -> 0.8.0` upgrade, second startup, fresh startup, and demo
+  protection pass real HTTP checks. Original customer/user/password/role/menu/config
+  associations and pending/approved/rejected workflow histories survive; 49 entities,
+  17 workflow tables, 35 workflow menus (`48000..48099`), zero trial workflow
+  grants, and `integrity_check=ok` verified.
+- Acceptance: Release build with 0 warnings/0 errors; **32 backend tests, 344 Vue
+  unit tests (69 files), and 20/20 browser tests passed**. Browser E2E ran with
+  `CHOKIDAR_USEPOLLING=1` because the host inotify watch limit (`65536`) was
+  exhausted by existing processes on the machine.
+## 0.8.2 Stable Consumer Upgrade And Interactive Showcase
+
+Status: locally validated on 2026-12-09. No remote push or public deployment was executed.
+
+- Pin `TenonAdmin`, `TenonAdmin.Excel`, and `TenonAdmin.Workflow` to NuGet `0.8.2` (`Tenon-Net/TenonAdmin` tag `v0.8.2`, commit `a92759053d6acd41d2e7116416a68ee947eb14da`). Optional `TenonAdmin.Integration` remains omitted.
+- Extend consumer seeds cleanly: `CrmMenuSeed.ComponentShowcasePageMenuId = 1009` (`/crm/showcase`, `crm/showcase/index`) appended to `CrmRoleMenuSeed` (`2008`/`2028`/`2048`), and `0.8.2` built-in system governance IDs `158..167` appended to `CrmHqAdminSystemMenuSeed` (`1100+`). Existing IDs stay unchanged.
+- Sync Vue `web/` (`0.8.2`) from `v0.8.2` while preserving consumer customizations (`LoginForm.vue`, `TenonLogo.vue`, `ph:*` icons, `useRealtime.spec.ts`), keeping `integration` / `49xxx` stripped, and installing TipTap 3, `dompurify`, `@vant/area-data`, and `@types/dompurify`. Regenerate `src/api/schema.d.ts` from this host's `/openapi/v1.json` and `src/assets/icons.generated.json` (148 referenced icons).
+- Add interactive demo page `web/src/views/crm/showcase/index.vue` (`/crm/showcase`, with bilingual extensions `web/src/locales/ext/{zh-CN,en-US}/showcase.ts` and unit tests `web/src/views/crm/showcase/index.spec.ts`) covering all 5 showcase areas (`0.8.1`–`0.8.2` system shortcuts, `ImageUpload` crop/wall + read-only sandbox toggle, `RichTextEditor`/`RichTextView` + DOMPurify XSS payload test, `RegionCascader` 2/3-level, and `SensitiveText`/`CopyText`), plus `SensitiveText` masking on the CRM customer list `phone` column.
+- Acceptance: `dotnet build -c Release` (0 warnings / 0 errors); **32/32 backend tests**; Vue `typecheck`, `lint` (334 files, 0 warnings / 0 errors), **86 files / 431 Vitest tests**, and Vite `build` (2.81s); and **21/21 real Chromium Playwright E2E tests** (4.6m, covering `/crm/showcase` and `总部管理员` entering `/system/permission-insight`). Details: [0.8.2 upgrade record](upgrade-tenonadmin-0.8.2.md).

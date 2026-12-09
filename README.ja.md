@@ -82,19 +82,23 @@ dev サーバーが API と OpenAPI コントラクトを `http://localhost:5100
 
 ローカルでは `ReadOnly` はデフォルト `false` なので、スーパー管理者を含む 4 アカウントとも実際に追加・編集・削除できます。`ImportDryRun=false` にすればインポートも本当に書き込みます。
 
-## 承認ワークフロー（ローカルのアプリ機能）
+## 承認ワークフローと新機能ショーケース（ローカルのアプリ機能）
 
-ホストに `TenonAdmin.Workflow@0.7.3` を登録し、Vue に定義/デザイナー、申請、未処理、CC、自分の申請、処理済み、監視、長期委任の画面を追加しました。フレームワークのメニュー所属を維持します：管理は **System**、社員の承認は **Business**、CRM は引き続きモジュール `1000` です。
+ホストに `TenonAdmin.Workflow@0.8.2` を登録し、Vue に定義/デザイナー、申請、未処理、CC、自分の申請、処理済み、監視、長期委任の画面を備えています。フレームワークのメニュー所属を維持します：管理は **System**、社員の承認は **Business**、CRM は引き続きモジュール `1000` です。
 
-専用のローカルロールに必要なメニューだけを付与します。公開トライアルアカウントに**新しいワークフロー権限は付与しません**。`CrmDemo:ReadOnly` はワークフローの書き込みも拒否します。今回の隔離環境での人工承認は顧客情報変更の承認ではなく、フレームワーク統合は既存の読み取り専用ポリシーを維持してオンラインデモへデプロイ済みです。[デプロイ記録](docs/deployment-tenonadmin-0.7.3.md)と[検証記録とコマンド](docs/upgrade-tenonadmin-0.7.3.md)を参照してください。
+CRM モジュールには **组件与特性演示（`/crm/showcase`、体験用 3 アカウントすべてで利用可能、読み取り専用デモ向けにローカルサンドボックスモードを搭載）** を追加し、`0.8.1`–`0.8.2` の新機能を体験できます：
+- **業務コンポーネント＆マスク**：`ImageUpload`（Canvas 円形/16:9 トリミング・ライトボックス・並び替え）、`RichTextEditor` / `RichTextView`（オフライン TipTap 3 ＋ DOMPurify XSS ペイロード検証）、`RegionCascader`（オフライン `@vant/area-data` 2/3 階層選択）、`SensitiveText` / `CopyText`（制御付き開示＆コピー、顧客一覧の連絡先列にも適用）。
+- **システム管理の新機能（`总部管理员` からは `/crm/showcase` のショートカットで直接遷移可能）**：権限ビュー（`/system/permission-insight`）、ロール権限マトリクス一括更新＆複製、複数組織兼務/期限付きロール/監査付き平文参照、未マウントルート一括インポート＆シードコード出力、`0.8.1` ジョブログモード＆監視。
 
-`0.7.0` の通常管理者の権限問題は、正式版 `0.7.1` と対応する Vue の権限チェックで修正されました。通常管理者による設計・承認者指定・公開をローカルで再検証しました。検証範囲はアップグレード記録を参照してください。
+専用のローカルロールに必要なメニューだけを付与します。公開トライアルアカウントに**新しいワークフロー権限は付与しません**。`CrmDemo:ReadOnly` はワークフローの書き込みも拒否します。今回の隔離環境での人工承認は顧客情報変更の承認ではなく、ローカルの `0.8.2` アップグレードはまだオンラインデモへ未デプロイです（公開デモは既存の読み取り専用ポリシーのまま `0.7.3` を稼働中。[デプロイ記録](docs/deployment-tenonadmin-0.7.3.md)を参照）。`0.8.2` の検証記録とコマンドは[アップグレード記録](docs/upgrade-tenonadmin-0.8.2.md)を参照してください。
+
+`0.7.0` の通常管理者の権限問題は、正式版 `0.7.1` 以降と対応する Vue の権限チェックで修正されました。通常管理者による設計・承認者指定・公開をローカルで再検証しました。検証範囲はアップグレード記録を参照してください。
 
 ## 📌 バージョン整合
 
-現在は安定版 `0.7.3` に固定しています。NuGet の `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` が `0.7.3`、ソースは tag `v0.7.3`；ワークフロー画面と必要な共通差分を `Tenon-Net/TenonAdmin/web#v0.7.3` から既存 Vue アプリへ移行（CRM・クイックログイン・ブランド・ツールチェーンを維持）。詳細は [v0.7.3 アップグレード記録](docs/upgrade-tenonadmin-0.7.3.md)。
+現在は安定版 `0.8.2` に固定しています。NuGet の `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` が `0.8.2`、ソースは tag `v0.8.2`；共通コンポーネント・システム管理・ワークフロー画面と必要な共通差分を `Tenon-Net/TenonAdmin/web#v0.8.2` から既存 Vue アプリへ移行（CRM・クイックログイン・ブランド・ツールチェーンを維持）。詳細は [v0.8.2 アップグレード記録](docs/upgrade-tenonadmin-0.8.2.md)。
 
-公開デモは 2026-10-26 に 0.7.3 へ更新しました。[デプロイ記録](docs/deployment-tenonadmin-0.7.3.md)を参照してください。
+公開デモは引き続き `0.7.3`（2026-10-26 デプロイ）で稼働しています。[デプロイ記録](docs/deployment-tenonadmin-0.7.3.md)を参照してください。
 
 `tenon-example.csproj` のバージョンは、この段落と厳密に一致していなければなりません。カーネルがリリースされるたびにここも上げて検証し直します——このリポジトリはカーネルの常設インテグレーションカナリアも兼ねており、バージョンが古いカナリアは籠に入っていないのと同じだからです。
 
@@ -102,13 +106,13 @@ dev サーバーが API と OpenAPI コントラクトを `http://localhost:5100
 以下は新しい空のディレクトリ専用です。このアプリのカスタマイズ済み `web/` を上書きしないでください。ワークフローには検証記録に記載したホスト登録も必要です。
 
 ```powershell
-dotnet new install TenonAdmin.Templates@0.7.3
+dotnet new install TenonAdmin.Templates@0.8.2
 dotnet new tenon-app --output tenon-example
 Set-Location tenon-example
-dotnet add package TenonAdmin --version 0.7.3
-dotnet add package TenonAdmin.Excel --version 0.7.3
-dotnet add package TenonAdmin.Workflow --version 0.7.3
-npx degit Tenon-Net/TenonAdmin/web#v0.7.3 web
+dotnet add package TenonAdmin --version 0.8.2
+dotnet add package TenonAdmin.Excel --version 0.8.2
+dotnet add package TenonAdmin.Workflow --version 0.8.2
+npx degit Tenon-Net/TenonAdmin/web#v0.8.2 web
 ```
 
 あとは上の 2 節に従ってください。段階ごとの実装記録、検証エビデンス、消費者としてハマった点の一覧はすべて `docs/` にあります。

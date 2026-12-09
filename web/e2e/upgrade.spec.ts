@@ -55,6 +55,7 @@ for (const skin of ['light-brand', 'product']) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript((value) => localStorage.setItem('login-skin', value), skin)
     await page.goto('/login')
+    await expect(page.locator('body')).toContainText('v0.8.2')
     await expect(page.locator('.lf-trial-btn')).toHaveCount(3)
     await expect(page.locator('.lf-trial')).not.toContainText('superAdmin')
     const overflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
@@ -158,4 +159,34 @@ test('all shipped workflow menu components resolve in their owning framework mod
     await expect(page.locator('main')).not.toContainText(/MissingRoute|未找到页面组件|Page component not found/)
     await expect(page.locator(path.endsWith('start') ? 'main .n-card' : 'main .n-data-table')).toBeVisible()
   }
+})
+
+test('HQ admin visits 0.8.2 component showcase, verifies XSS/SensitiveText/RegionCascader/ImageUpload, and opens Permission Insight', async ({ page }) => {
+  await login(page, '总部管理员', 'Trial@123456')
+  await page.goto('/crm/showcase')
+
+  await expect(page.getByTestId('showcase-nav')).toBeVisible()
+  await expect(page.getByTestId('showcase-image-upload')).toBeVisible()
+  await expect(page.getByTestId('showcase-rich-text')).toBeVisible()
+  await expect(page.getByTestId('showcase-region')).toBeVisible()
+  const sensitiveCard = page.getByTestId('showcase-sensitive')
+  await expect(sensitiveCard).toBeVisible()
+
+  await expect(sensitiveCard).toContainText('138****8000')
+  await expect(sensitiveCard).not.toContainText('13800138000')
+  await sensitiveCard.locator('button[aria-label*="查看"], button[aria-label*="Reveal"]').first().click()
+  await expect(sensitiveCard).toContainText('13800138000')
+
+  await page.getByTestId('inject-xss-btn').click()
+  const previewBox = page.getByTestId('richtext-preview-box')
+  await expect(previewBox).toContainText('客户方案摘要')
+  const previewHtml = await previewBox.innerHTML()
+  expect(previewHtml.toLowerCase()).not.toContain('<script')
+  expect(previewHtml.toLowerCase()).not.toContain('onerror')
+  expect(previewHtml.toLowerCase()).not.toContain('javascript:')
+
+  const overviewResponse = page.waitForResponse(r => r.url().includes('/api/v1/sys/rbac/insight/overview') && r.ok())
+  await page.getByTestId('showcase-nav').getByRole('button', { name: /前往查看|Open/i }).first().click()
+  await expect(page).toHaveURL(/\/system\/permission-insight/)
+  expect((await (await overviewResponse).json()).code).toBe(0)
 })
