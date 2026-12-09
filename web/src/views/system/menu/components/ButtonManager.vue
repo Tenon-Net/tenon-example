@@ -3,6 +3,7 @@
 // 树只剩目录/菜单,不再被几十个按钮撑长。按钮就是 type=Button 的 SysMenu 行,
 // 增删改复用 menuApi.add/update/remove(parentId=当前菜单),后端零改动。
 import { computed, h, reactive, ref, shallowRef, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   NButton, NSpace, NForm, NFormItemGi, NGrid, NInput, NInputNumber, NSelect, NSwitch,
   NPopconfirm, NCheckbox, NEmpty, useMessage, type FormInst, type FormRules,
@@ -18,6 +19,7 @@ import { menuApi } from '@/api'
 import { translateError } from '@/utils/error'
 import { MenuType, type MenuInput, type MenuTreeNode } from '@/types/menu'
 import type { ApiId, PermissionRouteItem } from '@/types/api'
+import { suggestButtonTitleKey } from '../menuSeedTools'
 
 // tree/routes 由父页传入并保持响应:父页 CRUD 后 load() 刷新 tree,本弹窗的 buttons 计算属性随之更新,
 // 无需自己再发一次整树请求。
@@ -33,12 +35,18 @@ const { t } = useI18n()
 const message = useMessage()
 const { run } = useConfirm()
 const auth = useAuthStore()
+const router = useRouter()
 
 // 客户端权限门,与主表 menu/index.vue 对齐(按钮就是 type=Button 的 SysMenu 行,复用菜单 CRUD 路由权限码);
 // 服务端 [RolePermission] 始终兜底,这里只为不给无权用户显示写入口。
 const canAdd = computed(() => auth.hasPerm('POST:/api/v1/sys/menu/add'))
 const canEdit = computed(() => auth.hasPerm('PUT:/api/v1/sys/menu/{id}'))
 const canDelete = computed(() => auth.hasPerm('DELETE:/api/v1/sys/menu/{id}'))
+const canInspect = computed(
+  () =>
+    auth.hasPerm('GET:/api/v1/sys/rbac/insight/overview') &&
+    auth.hasPerm('GET:/api/v1/sys/rbac/insight/menu/{id}'),
+)
 
 const show = shallowRef(false)
 const menuId = shallowRef<ApiId | null>(null)
@@ -184,14 +192,9 @@ const filteredBatchRows = computed(() => {
   })
 })
 
-/** HTTP 方法 → 默认标题(可就地改)。 */
-function defaultTitle(method: string): string {
-  const m = method.toUpperCase()
-  if (m === 'GET') return t('menu.btnQuery')
-  if (m === 'POST') return t('menu.btnCreate')
-  if (m === 'PUT' || m === 'PATCH') return t('menu.btnUpdate')
-  if (m === 'DELETE') return t('menu.btnDelete')
-  return method
+function defaultTitle(route: PermissionRouteItem): string {
+  const key = suggestButtonTitleKey(route)
+  return key ? t(key) : route.method
 }
 function openBatch() {
   batchKeyword.value = ''
@@ -199,7 +202,7 @@ function openBatch() {
   // 只列当前菜单还没建过的路由,避免重复。
   batchRows.value = props.routes
     .filter((r) => !usedCodes.value.has(r.code))
-    .map((r) => ({ code: r.code, method: r.method, path: r.path, title: defaultTitle(r.method), checked: false }))
+    .map((r) => ({ code: r.code, method: r.method, path: r.path, title: defaultTitle(r), checked: false }))
   batchShow.value = true
 }
 const batchChecked = computed(() => batchRows.value.filter((r) => r.checked))
@@ -208,13 +211,28 @@ async function saveBatch() {
   if (!picked.length) return false // 未选任何路由,别关弹窗
   batchSaving.value = true
   try {
-    // ponytail: 逐个 add,量级大到卡顿再考虑后端批量端点
-    for (const r of picked) {
-      await menuApi.add({
-        parentId: menuId.value ?? 0, type: MenuType.Button, title: r.title.trim() || r.method,
-        permission: r.code, sort: 0, enabled: true, moduleId: null,
-        path: '', component: '', icon: '', visible: true,
-      })
+    const items: MenuInput[] = picked.map((r) => ({
+      parentId: menuId.value ?? 0, type: MenuType.Button, title: r.title.trim() || r.method,
+      permission: r.code, sort: 0, enabled: true, moduleId: null,
+      path: '', component: '', icon: '', visible: true,
+    }))
+    if (auth.hasPerm('POST:/api/v1/sys/menu/batch-add')) {
+      await menuApi.batchAdd(items)
+    } else {
+      const savedCodes: string[] = []
+      try {
+        for (const item of items) {
+          await menuApi.add(item)
+          savedCodes.push(item.permission)
+        }
+      } catch (e) {
+        if (savedCodes.length) {
+          batchRows.value = batchRows.value.filter((r) => !savedCodes.includes(r.code))
+          emit('changed')
+        }
+        message.error(translateError(e))
+        return false
+      }
     }
     message.success(t('menu.saved'))
     emit('changed')
@@ -245,9 +263,23 @@ const columns: ProTableColumn<MenuTreeNode>[] = [
   {
     title: () => t('common.operation'),
     key: 'op',
-    width: 130,
+    width: 210,
     render: (r) =>
       h(NSpace, { size: 2, wrapItem: false }, () => [
+        canInspect.value
+          ? h(
+              NButton,
+              {
+                size: 'small',
+                quaternary: true,
+                onClick: () => {
+                  show.value = false
+                  void router.push({ path: '/system/permission-insight', query: { focus: `menu:${String(r.id)}` } })
+                },
+              },
+              () => t('menu.inspectMenu'),
+            )
+          : null,
         canEdit.value
           ? h(NButton, { size: 'small', quaternary: true, type: 'primary', onClick: () => openEdit(r) }, () => t('common.edit'))
           : null,

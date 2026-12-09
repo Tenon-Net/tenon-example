@@ -1,7 +1,7 @@
 import { client } from './client'
 import type { components } from './schema'
 import { fileNameFromContentDisposition } from '@/utils/download'
-import type { AddUserInput, AddUserOutput, ApiId, ChunkInitOutput, ConfigInput, CronPreviewOutput, DashboardSummary, DataScopeType, DictItem, DictItemInput, DictTypeInput, DuplicateStrategy, FileUploadOutput, ImportCommitResult, ImportPreview, ImportRow, JobDashboard, JobHandlersOutput, JobInput, LoginOutput, ModuleInput, ModuleRow, MyModulesOutput, MySessionItem, NoticeMineItem, NoticePublishInput, OnlineSessionItem, OrgInput, PagedList, PermissionRouteItem, PositionInput, RoleInput, ServerInfoOutput, SysConfig, SysDictItem, SysDictType, SysExceptionLog, SysFile, SysJob, SysJobLog, SysLoginLog, SysNotice, SysOpLog, SysOrg, SysPosition, SysRole, SysRoleDataScope, UpdateUserInput, UserDetail, UserItem, UserProfile } from '@/types/api'
+import type { AddUserInput, AddUserOutput, ApiId, ChunkInitOutput, ConfigInput, CronPreviewOutput, DashboardSummary, DataScopeType, DictItem, DictItemInput, DictTypeInput, DuplicateStrategy, FileUploadOutput, ImportCommitResult, ImportPreview, ImportRow, InsightUserItem, JobDashboard, JobHandlersOutput, JobInput, LoginOutput, MenuPermissionTrace, ModuleInput, ModuleRow, MyModulesOutput, MySessionItem, NoticeMineItem, NoticePublishInput, OnlineSessionItem, OrgInput, PagedList, PermissionInsightOverview, PermissionRouteItem, PositionInput, RoleCopyInput, RoleInput, RolePermissionTrace, ServerInfoOutput, SetRoleMenusBatchItem, SysConfig, SysDictItem, SysDictType, SysExceptionLog, SysFile, SysJob, SysJobLog, SysLoginLog, SysNotice, SysOpLog, SysOrg, SysPosition, SysRole, SysRoleDataScope, UpdateUserInput, UserDetail, UserItem, UserPermissionTrace, UserProfile, UserSensitiveOutput } from '@/types/api'
 import type { MenuInput, MenuNode, MenuTreeNode } from '@/types/menu'
 
 /** 业务错误(含后端 code / msgKey);视图 catch 后经 translateError 展示。 */
@@ -128,6 +128,7 @@ function normalizePreview(raw: ImportPreview): ImportPreview {
     columnErrors: (raw.columnErrors ?? []).map((e) => ({
       columnKey: e.columnKey,
       code: Number(e.code),
+      msgKey: e.msgKey ?? undefined,
       args: e.args,
     })),
   }
@@ -140,6 +141,7 @@ function normalizeRow(r: ImportRow): ImportRow {
     errors: (r.errors ?? []).map((e) => ({
       columnKey: e.columnKey,
       code: Number(e.code),
+      msgKey: e.msgKey ?? undefined,
       args: e.args,
     })),
   }
@@ -318,6 +320,8 @@ export const userApi = {
       .then((r) => toPage<UserItem>(r)),
   /** 用户详情(含 roleIds,编辑回显 + 提交时原样带回避免清空角色)。 */
   detail: (id: ApiId) => client.GET('/api/v1/sys/user/{id}', { params: { path: { id } } }).then((r) => unwrap<UserDetail>(r)),
+  /** 按需查看单个用户的敏感信息明文(手机号/邮箱);受独立权限码门控并记入操作日志。 */
+  revealSensitive: (id: ApiId) => client.GET('/api/v1/sys/user/{id}/sensitive', { params: { path: { id } } }).then((r) => unwrap<UserSensitiveOutput>(r)),
   /** 新增用户;返回新 Id + 实际生效的初始口令(留空 password 时后端随机生成,不接住就没人知道这个号的密码)。 */
   add: (body: AddUserInput) => client.POST('/api/v1/sys/user', { body }).then((r) => unwrap<AddUserOutput>(r)),
   update: (id: ApiId, body: UpdateUserInput) =>
@@ -460,6 +464,8 @@ export const roleApi = {
       })
       .then((r) => toPage<SysRole>(r)),
   add: (body: RoleInput) => client.POST('/api/v1/sys/role/add', { body }).then((r) => unwrap<ApiId>(r)),
+  copy: (id: ApiId, body: RoleCopyInput = {}) =>
+    client.POST('/api/v1/sys/role/{id}/copy', { params: { path: { id } }, body }).then((r) => unwrap<ApiId>(r)),
   update: (id: ApiId, body: RoleInput) =>
     client.PUT('/api/v1/sys/role/{id}', { params: { path: { id } }, body }).then((r) => unwrap<boolean>(r)),
   remove: (id: ApiId) =>
@@ -471,6 +477,9 @@ export const roleApi = {
   /** 全量设置角色授予的菜单(空数组 = 收回全部)。 */
   setMenus: (roleId: ApiId, menuIds: ApiId[]) =>
     client.PUT('/api/v1/sys/role/menu', { body: { roleId, menuIds } }).then((r) => unwrap<boolean>(r)),
+  /** 矩阵对比批量授权:一次事务替换多个角色授权并统一失效缓存。 */
+  setMenusBatch: (items: SetRoleMenusBatchItem[]) =>
+    client.PUT('/api/v1/sys/role/menus/batch', { body: { items } }).then((r) => unwrap<boolean>(r)),
   /** 某角色的数据范围配置(未配置返回 null)。 */
   getDataScope: (id: ApiId) =>
     client.GET('/api/v1/sys/role/{id}/datascope', { params: { path: { id } } }).then((r) => unwrap<SysRoleDataScope | null>(r)),
@@ -480,9 +489,13 @@ export const roleApi = {
   /** 某角色当前关联的用户 Id 集合(授权用户抽屉回显)。 */
   getUsers: (id: ApiId) =>
     client.GET('/api/v1/sys/role/{id}/users', { params: { path: { id } } }).then((r) => unwrap<ApiId[]>(r)),
-  /** 全量设置角色关联的用户(空数组 = 收回全部)。 */
-  setUsers: (roleId: ApiId, userIds: ApiId[]) =>
-    client.PUT('/api/v1/sys/role/users', { body: { roleId, userIds } }).then((r) => unwrap<boolean>(r)),
+  /** 全量设置角色关联的用户(空数组 = 收回全部);传入 explicitUserIds 区分新显式勾选用户与未变动保留用户。 */
+  setUsers: (roleId: ApiId, userIds: ApiId[], explicitUserIds?: ApiId[]) =>
+    client
+      .PUT('/api/v1/sys/role/users', {
+        body: explicitUserIds && explicitUserIds.length > 0 ? { roleId, userIds, explicitUserIds } : { roleId, userIds },
+      })
+      .then((r) => unwrap<boolean>(r)),
 }
 
 export const moduleApi = {
@@ -843,6 +856,8 @@ export const menuApi = {
   /** 可授权路由清单(后端 EndpointDataSource 实时算出,含消费方自建控制器);喂菜单表单「权限码」下拉,免手敲。 */
   routes: () => client.GET('/api/v1/sys/menu/routes', {}).then((r) => unwrap<PermissionRouteItem[]>(r)),
   add: (body: MenuInput) => client.POST('/api/v1/sys/menu/add', { body }).then((r) => unwrap<ApiId>(r)),
+  batchAdd: (items: MenuInput[]) =>
+    client.POST('/api/v1/sys/menu/batch-add', { body: { items } }).then((r) => unwrap<ApiId[]>(r)),
   update: (id: ApiId, body: MenuInput) =>
     client.PUT('/api/v1/sys/menu/{id}', { params: { path: { id } }, body }).then((r) => unwrap<boolean>(r)),
   remove: (id: ApiId) =>
@@ -927,3 +942,31 @@ export const recycleApi = {
   purge: (type: string, id: number) =>
     client.DELETE('/api/v1/sys/recycle/{type}/{id}', { params: { path: { type, id } } }).then((r) => unwrap<boolean>(r)),
 }
+
+export const rbacInsightApi = {
+  /** 全局模块/菜单/机构/角色/健康度底座 */
+  overview: () => client.GET('/api/v1/sys/rbac/insight/overview', {}).then((r) => unwrap<PermissionInsightOverview>(r)),
+  /** 数据范围受控的用户及角色挂载检索 */
+  users: (params: { page: number; pageSize: number; keyword?: string; orgId?: ApiId; roleId?: ApiId; filter?: 'all' | 'noRole' | 'overlap' }) =>
+    client
+      .GET('/api/v1/sys/rbac/insight/users', {
+        params: {
+          query: {
+            ...pageParams(params),
+            Keyword: params.keyword || undefined,
+            OrgId: params.orgId,
+            RoleId: params.roleId,
+            Filter: params.filter,
+          },
+        },
+      })
+      .then((r) => toPage<InsightUserItem>(r)),
+  /** 单用户正向权限透视 */
+  user: (id: ApiId) => client.GET('/api/v1/sys/rbac/insight/user/{id}', { params: { path: { id } } }).then((r) => unwrap<UserPermissionTrace>(r)),
+  /** 单角色影响面透视 */
+  role: (id: ApiId) => client.GET('/api/v1/sys/rbac/insight/role/{id}', { params: { path: { id } } }).then((r) => unwrap<RolePermissionTrace>(r)),
+  /** 菜单/按钮反向权限溯源 */
+  menu: (id: ApiId) => client.GET('/api/v1/sys/rbac/insight/menu/{id}', { params: { path: { id } } }).then((r) => unwrap<MenuPermissionTrace>(r)),
+}
+
+export * from './workflow'

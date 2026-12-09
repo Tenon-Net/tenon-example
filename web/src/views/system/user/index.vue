@@ -3,13 +3,14 @@
 // 超管行(isSuperAdmin)删除/停用置灰防自锁;启停走专用 setEnabled(非全量 update)。
 // 导入导出(G6):ImportWizard 四步向导 + ExportColumnsModal 选列导出(带当前筛选)。
 import { computed, h, onMounted, ref, watch, shallowRef, useTemplateRef } from 'vue'
-import { useRoute } from 'vue-router'
-import { NButton, NCard, NTree, NSpace, NTag, NAvatar, NPopconfirm, NDropdown, useMessage } from 'naive-ui'
+import { useRoute, useRouter } from 'vue-router'
+import { NButton, NCard, NTree, NSpace, NTag, NAvatar, NPopconfirm, NDropdown, NTooltip, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { ProTable, type ProTableColumn, type ProTableInst } from 'tenon-naive-pro-table'
 import AppIcon from '@/components/AppIcon.vue'
 import StatusSwitch from '@/components/StatusSwitch/index.vue'
 import DictTag from '@/components/DictTag/index.vue'
+import SensitiveText from '@/components/SensitiveText/index.vue'
 import ImportWizard, { type ImportWizardApi } from '@/components/ImportWizard/index.vue'
 import ExportColumnsModal from '@/components/ExportColumnsModal/index.vue'
 import UserFormModal from './components/UserFormModal.vue'
@@ -101,6 +102,7 @@ onMounted(async () => {
 // 同时把 tableRef 一起纳入监听源:immediate 在 setup 期求值,那时表格实例还没挂上(ref 为空),
 // 只听 query 的话冷启动这一路会静默失效——实例就绪时这条 watch 会再触发一次,把筛选补上。
 const route = useRoute()
+const router = useRouter()
 watch(
   [tableRef, () => route.query.roleId],
   ([inst, roleId]) => {
@@ -188,7 +190,29 @@ const columns: ProTableColumn<UserItem>[] = [
   },
   { key: 'account', title: () => t('user.account'), search: true, sorter: true },
   { key: 'name', title: () => t('user.name'), search: true },
-  { key: 'phone', title: () => t('user.phone'), render: (r) => r.phone || '—' },
+  {
+    key: 'phone',
+    title: () => t('user.phone'),
+    render: (r) =>
+      h(SensitiveText, {
+        key: `phone-${String(r.id)}`,
+        value: r.phone,
+        canReveal: authStore.hasPerm('GET:/api/v1/sys/user/{id}/sensitive'),
+        reveal: async () => (await userApi.revealSensitive(r.id)).phone,
+      }),
+  },
+  {
+    key: 'email',
+    title: () => t('user.email'),
+    hideInTable: true, // 次要敏感列:默认隐藏收窄整表,可在列设置开启并受审计揭敏
+    render: (r) =>
+      h(SensitiveText, {
+        key: `email-${String(r.id)}`,
+        value: r.email,
+        canReveal: authStore.hasPerm('GET:/api/v1/sys/user/{id}/sensitive'),
+        reveal: async () => (await userApi.revealSensitive(r.id)).email,
+      }),
+  },
   {
     key: 'gender',
     title: () => t('user.gender'),
@@ -205,7 +229,34 @@ const columns: ProTableColumn<UserItem>[] = [
     options: roleOptions,
     search: { props: { clearable: true } },
   },
-  { key: 'orgName', title: () => t('user.org'), render: (r) => r.orgName || '—' },
+  {
+    key: 'orgName',
+    title: () => t('user.org'),
+    render: (r) => {
+      const sec = r.secondaryOrgs ?? []
+      if (sec.length === 0) return r.orgName || '—'
+      const formatLabel = (x: { orgId: ApiId; orgName?: string | null; positionName?: string | null }) =>
+        (x.orgName || String(x.orgId)) + (x.positionName ? `·${x.positionName}` : '')
+      const visible = sec.slice(0, 2)
+      const rest = sec.slice(2)
+      return h(NSpace, { size: 4, align: 'center', wrap: true }, () => [
+        h('span', r.orgName || '—'),
+        ...visible.map((x) =>
+          h(NTag, { key: String(x.orgId), size: 'small', bordered: false, type: 'info' }, () => formatLabel(x)),
+        ),
+        rest.length > 0
+          ? h(
+              NTooltip,
+              null,
+              {
+                trigger: () => h(NTag, { size: 'small', bordered: false }, () => `+${rest.length}`),
+                default: () => rest.map(formatLabel).join('、'),
+              },
+            )
+          : null,
+      ])
+    },
+  },
   { key: 'positionName', title: () => t('user.position'), hideInTable: true, render: (r) => r.positionName || '—' },
   {
     key: 'enabled',
@@ -241,6 +292,10 @@ const columns: ProTableColumn<UserItem>[] = [
     hideInSetting: true,
     render: (r) => {
       const moreOptions = [
+        authStore.hasPerm('GET:/api/v1/sys/rbac/insight/overview') &&
+        authStore.hasPerm('GET:/api/v1/sys/rbac/insight/user/{id}')
+          ? { key: 'insight', label: t('user.permissionInsight') }
+          : null,
         authStore.hasPerm('PUT:/api/v1/sys/user/{id}/password')
           ? { key: 'resetPassword', label: t('user.resetPassword') }
           : null,
@@ -274,7 +329,9 @@ const columns: ProTableColumn<UserItem>[] = [
                 trigger: 'click',
                 options: moreOptions,
                 onSelect: (key: string) => {
-                  if (key === 'resetPassword') resetModalRef.value?.openReset(r)
+                  if (key === 'insight') {
+                    void router.push({ path: '/system/permission-insight', query: { focus: `user:${String(r.id)}` } })
+                  } else if (key === 'resetPassword') resetModalRef.value?.openReset(r)
                   else if (key === 'clearMfa') void clearUserMfa(r)
                 },
               },

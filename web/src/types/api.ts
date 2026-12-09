@@ -78,6 +78,20 @@ export interface PagedList<T> {
   items: T[]
 }
 
+/** 用户兼职机构展示项(主属机构仍存于 orgId)。 */
+export interface UserSecondaryOrg {
+  orgId: ApiId
+  orgName?: string | null
+  positionId?: ApiId | null
+  positionName?: string | null
+}
+
+/** 用户兼职机构写入项。 */
+export interface UserSecondaryOrgInput {
+  orgId: ApiId
+  positionId?: ApiId | null
+}
+
 /** 用户列表项(后端 UserItem;刻意不含密码)。 */
 export interface UserItem {
   id: ApiId
@@ -100,6 +114,8 @@ export interface UserItem {
   forceTotp?: boolean
   /** 是否已绑定 TOTP(只读)。 */
   totpEnabled?: boolean
+  /** 兼职归属机构列表。 */
+  secondaryOrgs?: UserSecondaryOrg[]
   createTime: string
 }
 
@@ -390,6 +406,26 @@ export interface RoleInput {
   isDelegatable?: boolean | null
 }
 
+/** 复制角色入参（后端 RoleCopyInput）。 */
+export interface RoleCopyInput {
+  name?: string | null
+  code?: string | null
+  copyMenus?: boolean
+  copyDataScope?: boolean
+}
+
+/** 用户-角色分配条目（支持可选 UTC 到期时间，null 表示永久有效）。 */
+export interface UserRoleAssignment {
+  roleId: ApiId
+  expiresAt?: string | null
+}
+
+/** 角色-用户分配条目（支持可选 UTC 到期时间，null 表示永久有效）。 */
+export interface RoleUserAssignment {
+  userId: ApiId
+  expiresAt?: string | null
+}
+
 /** 数据范围类型(后端 DataScopeType;存库为 int,枚举值须与后端一致)。 */
 export enum DataScopeType {
   All = 1,
@@ -424,6 +460,8 @@ export interface AddUserInput {
   /** 建号即强制 TOTP。 */
   forceTotp?: boolean
   roleIds: ApiId[]
+  roleAssignments?: UserRoleAssignment[] | null
+  secondaryOrgs?: UserSecondaryOrgInput[] | null
 }
 
 /** 新增用户出参(后端 AddUserOutput):新 Id + 实际生效的初始口令明文——留空口令时是随机生成的,不展示给管理员就没人知道。 */
@@ -448,7 +486,10 @@ export interface UpdateUserInput {
   directorId?: ApiId | null
   enabled: boolean
   forceTotp?: boolean
+  preserveSensitiveFields?: boolean
   roleIds: ApiId[]
+  roleAssignments?: UserRoleAssignment[] | null
+  secondaryOrgs?: UserSecondaryOrgInput[] | null
 }
 
 /** 用户详情(后端 UserDetail;列表字段 + roleIds,编辑回显用)。 */
@@ -468,8 +509,18 @@ export interface UserDetail {
   isSuperAdmin: boolean
   forceTotp?: boolean
   totpEnabled?: boolean
+  secondaryOrgs?: UserSecondaryOrg[]
   roleIds: ApiId[]
+  roleAssignments?: UserRoleAssignment[]
+  sensitiveMasked?: boolean
   createTime?: string
+}
+
+/** 用户敏感字段明文出参(按需受审计揭敏返回)。 */
+export interface UserSensitiveOutput {
+  id: ApiId
+  phone?: string | null
+  email?: string | null
 }
 
 /** 通知类型(后端 NoticeType;存库 int,枚举值须与后端一致)。 */
@@ -535,10 +586,11 @@ export interface ExportColumnDef {
   defaultSelected?: boolean
 }
 
-/** 单元格级错误:只带码,文案由前端 translateError(code) 渲染(设计 §13.2)。 */
+/** 单元格级错误:只带码与语义 msgKey,文案由前端 translateError(err) 渲染(设计 §13.2)。 */
 export interface CellError {
   columnKey: string
   code: number
+  msgKey?: string | null
   args?: Record<string, unknown> | null
 }
 
@@ -632,6 +684,13 @@ export enum JobFireMode {
   MissedSkipped = 4,
 }
 
+/** 执行记录留存策略(后端 JobLogMode)。 */
+export enum JobLogMode {
+  Always = 0,
+  SkipWhenIdle = 1,
+  FailureOnly = 2,
+}
+
 /** 任务行(后端 SysJob;page 返回整行,编辑表单直接用行数据回填)。 */
 export interface SysJob {
   id: ApiId
@@ -649,6 +708,7 @@ export interface SysJob {
   endTime?: string | null
   misfireStrategy: JobMisfireStrategy
   concurrencyMode: JobConcurrencyMode
+  logMode?: JobLogMode
   status: JobStatus
   nextRunTime?: string | null
   lastRunTime?: string | null
@@ -684,6 +744,7 @@ export interface JobInput {
   endTime?: string | null
   misfireStrategy: JobMisfireStrategy
   concurrencyMode: JobConcurrencyMode
+  logMode?: JobLogMode
   timeoutSeconds: number
   retryCount: number
   retryIntervalSeconds: number
@@ -751,6 +812,7 @@ export interface JobNodeItem {
   lastHeartbeat: string
   workerId: number
   pid: number
+  isOnline?: boolean
 }
 
 /** 任务监控仪表盘(后端 JobDashboardOutput)。 */
@@ -764,4 +826,157 @@ export interface JobDashboard {
   trend: JobTrendPoint[]
   upcoming: JobUpcomingItem[]
   nodes: JobNodeItem[]
+}
+
+/** 权限洞察可交互跳转实体 */
+export interface InsightEntityRef {
+  kind: 'user' | 'role' | 'menu' | string
+  id: ApiId
+  label: string
+  subLabel?: string | null
+  disabled: boolean
+}
+
+/** 结构化权限诊断卡片 */
+export interface InsightDiagnosticCard {
+  code: string
+  severity: 'info' | 'warning' | 'danger' | 'success' | string
+  count: number
+  relatedEntities: InsightEntityRef[]
+}
+
+export interface InsightModuleNode {
+  id: ApiId
+  code: string
+  title: string
+  icon?: string | null
+  sort: number
+  enabled: boolean
+}
+
+export interface InsightMenuNode {
+  id: ApiId
+  parentId: ApiId
+  moduleId?: ApiId | null
+  type: number
+  title: string
+  permission: string
+  path?: string | null
+  icon?: string | null
+  sort: number
+  enabled: boolean
+  visible: boolean
+  isHighSensitivity: boolean
+  grantingRoleCount: number
+}
+
+export interface InsightOrgNode {
+  id: ApiId
+  parentId: ApiId
+  name: string
+  code: string
+  sort: number
+  enabled: boolean
+}
+
+export interface InsightRoleSummary {
+  id: ApiId
+  name: string
+  code: string
+  sort: number
+  enabled: boolean
+  isDelegatable?: boolean | null
+  remark?: string | null
+  scopeType?: DataScopeType | null
+  customOrgIds: ApiId[]
+  menuIds: ApiId[]
+  exclusiveMenuCount: number
+  holderCount: number
+  activeHolderCount: number
+}
+
+export interface InsightHealthSummary {
+  unusedRoleIds: ApiId[]
+  orphanMenuIds: ApiId[]
+  buttonsWithoutPermissionIds: ApiId[]
+  usersWithoutRoleCount: number
+  overlapUsersCount: number
+  highSensitivityMenuIds: ApiId[]
+  superAdminCount: number
+}
+
+export interface PermissionInsightOverview {
+  modules: InsightModuleNode[]
+  menus: InsightMenuNode[]
+  orgs: InsightOrgNode[]
+  roles: InsightRoleSummary[]
+  health: InsightHealthSummary
+}
+
+export interface InsightUserItem {
+  id: ApiId
+  account: string
+  name: string
+  orgId?: ApiId | null
+  orgName?: string | null
+  enabled: boolean
+  isSuperAdmin: boolean
+  activeRoleIds: ApiId[]
+  disabledRoleIds: ApiId[]
+}
+
+export interface InsightUserRoleDetail {
+  roleId: ApiId
+  name: string
+  code: string
+  enabled: boolean
+  isDelegatable?: boolean | null
+  expiresAt?: string | null
+  scopeType?: DataScopeType | null
+  customOrgIds: ApiId[]
+  grantedMenuIds: ApiId[]
+  exclusiveMenuIds: ApiId[]
+}
+
+export interface InsightOrgScopeHit {
+  orgId: ApiId
+  sourceRoleIds: ApiId[]
+  ruleKinds: string[]
+}
+
+export interface UserPermissionTrace {
+  user: InsightUserItem
+  roles: InsightUserRoleDetail[]
+  effectiveMenuIds: ApiId[]
+  assignedMenuIds: ApiId[]
+  isScopeUnrestricted: boolean
+  includeSelf: boolean
+  visibleOrgIds: ApiId[]
+  orgHits: InsightOrgScopeHit[]
+  diagnostics: InsightDiagnosticCard[]
+}
+
+export interface RolePermissionTrace {
+  role: InsightRoleSummary
+  exclusiveMenuIds: ApiId[]
+  holders: InsightUserItem[]
+  totalHolderCount: number
+  hiddenHolderCount: number
+  diagnostics: InsightDiagnosticCard[]
+}
+
+export interface MenuPermissionTrace {
+  menu: InsightMenuNode
+  breadcrumb: string[]
+  grantingRoles: InsightRoleSummary[]
+  holders: InsightUserItem[]
+  totalActiveHolderCount: number
+  hiddenHolderCount: number
+  superAdminCount: number
+  diagnostics: InsightDiagnosticCard[]
+}
+
+export interface SetRoleMenusBatchItem {
+  roleId: ApiId
+  menuIds: ApiId[]
 }

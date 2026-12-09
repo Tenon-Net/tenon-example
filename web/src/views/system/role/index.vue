@@ -15,6 +15,7 @@ import StatusSwitch from '@/components/StatusSwitch/index.vue'
 import OrgTreeSelect from '@/components/OrgTreeSelect/index.vue'
 import UserPicker from '@/components/UserPicker/index.vue'
 import GrantMenuTable from './components/GrantMenuTable.vue'
+import RolePermissionMatrix from './components/RolePermissionMatrix.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useBatchDelete } from '@/composables/useBatchDelete'
 import { roleApi, menuApi, moduleApi, userApi } from '@/api'
@@ -22,14 +23,28 @@ import { useAuthStore } from '@/stores/auth'
 import { translateError } from '@/utils/error'
 import { DataScopeType, type ApiId, type ModuleRow, type RoleInput, type SysRole } from '@/types/api'
 import type { MenuTreeNode } from '@/types/menu'
+import type { RoleCopyInput } from '@/types/api'
 import { parseCustomOrgIds } from './scopeIds'
 import { createLatestRequest } from './latestRequest'
 
 const { t } = useI18n()
 const message = useMessage()
-const { confirm } = useConfirm()
+const { ask, confirm } = useConfirm()
 const auth = useAuthStore()
 const tableRef = useTemplateRef<ProTableInst<SysRole>>('tableRef')
+const viewMode = shallowRef<'list' | 'matrix'>('list')
+const matrixDirty = shallowRef(false)
+const canMatrixView = computed(() => auth.hasPerm('GET:/api/v1/sys/rbac/insight/overview'))
+
+async function switchViewMode(next: 'list' | 'matrix') {
+  if (viewMode.value === next) return
+  if (viewMode.value === 'matrix' && next === 'list' && matrixDirty.value) {
+    const ok = await ask({ content: t('role.matrixLeaveConfirm') })
+    if (!ok) return
+    matrixDirty.value = false
+  }
+  viewMode.value = next
+}
 
 /** 「未分配」哨兵:雪花 id 无 0,用它表示 moduleId==null 的顶级目录分组。 */
 const UNASSIGNED = 0
@@ -114,6 +129,7 @@ const columns: ProTableColumn<SysRole>[] = [
       // QA36:角色定义(编辑/删除)与角色授权面(授权菜单/数据范围)为超管专属;
       // 仅"授权用户"(角色指派面)对普通管理员开放(经 RoleGrantPolicy 收口校验)。
       const dropdownOptions = [
+        auth.isSuperAdmin && auth.hasPerm('POST:/api/v1/sys/role/{id}/copy') ? { label: t('role.copy'), key: 'copy' } : null,
         auth.isSuperAdmin && auth.hasPerm('PUT:/api/v1/sys/role/menu') ? { label: t('role.grantMenus'), key: 'menus' } : null,
         auth.isSuperAdmin && auth.hasPerm('PUT:/api/v1/sys/role/datascope') ? { label: t('role.dataScope'), key: 'scope' } : null,
         auth.hasPerm('PUT:/api/v1/sys/role/users') ? { label: t('role.grantUsers'), key: 'users' } : null,
@@ -129,7 +145,8 @@ const columns: ProTableColumn<SysRole>[] = [
           ? h(NDropdown, {
               options: dropdownOptions,
               onSelect: (key: string) => {
-                if (key === 'menus') openMenus(r)
+                if (key === 'copy') openCopy(r)
+                else if (key === 'menus') openMenus(r)
                 else if (key === 'scope') openScope(r)
                 else openUsers(r)
               },
@@ -218,6 +235,7 @@ async function saveMenus() {
 // ── 授权用户(UserPicker) ──
 const userPickerRef = useTemplateRef<InstanceType<typeof UserPicker>>('userPickerRef')
 const userRoleId = shallowRef<ApiId | null>(null)
+let userInitialKeys = new Set<string>()
 const userRequest = createLatestRequest()
 
 async function openUsers(r: SysRole) {
@@ -226,6 +244,7 @@ async function openUsers(r: SysRole) {
       () => roleApi.getUsers(r.id),
       (ids) => {
         userRoleId.value = r.id
+        userInitialKeys = new Set(ids.map((id) => String(id)))
         userPickerRef.value?.open(ids)
       },
     )
@@ -237,8 +256,10 @@ async function onUserConfirm(ids: ApiId[]) {
   const roleId = userRoleId.value
   if (roleId === null) return
   const selectedIds = [...ids]
+  const explicitIds = selectedIds.filter((id) => !userInitialKeys.has(String(id)))
   try {
-    await roleApi.setUsers(roleId, selectedIds)
+    if (explicitIds.length > 0) await roleApi.setUsers(roleId, selectedIds, explicitIds)
+    else await roleApi.setUsers(roleId, selectedIds)
     // 连续保存时替换上一条同类成功提示,避免两条“用户授权已保存”同时挂在页面上。
     message.destroyAll()
     message.success(t('role.grantUsersSaved'))
@@ -289,10 +310,74 @@ async function saveScope() {
     return false
   }
 }
+
+// ── 复制角色弹窗 ──
+const showCopy = shallowRef(false)
+const copySourceId = shallowRef<ApiId | null>(null)
+const copyForm = reactive<{ name: string; code: string; copyMenus: boolean; copyDataScope: boolean }>({
+  name: '',
+  code: '',
+  copyMenus: true,
+  copyDataScope: true,
+})
+function openCopy(r: SysRole) {
+  copySourceId.value = r.id
+  copyForm.name = `${r.name.slice(0, 61)}-副本`
+  copyForm.code = `${r.code.slice(0, 59)}_copy`
+  copyForm.copyMenus = true
+  copyForm.copyDataScope = true
+  showCopy.value = true
+}
+async function saveCopy() {
+  if (copySourceId.value === null) return
+  try {
+    const body: RoleCopyInput = {
+      name: copyForm.name.trim() || null,
+      code: copyForm.code.trim() || null,
+      copyMenus: copyForm.copyMenus,
+      copyDataScope: copyForm.copyDataScope,
+    }
+    await roleApi.copy(copySourceId.value, body)
+    message.success(t('role.copySuccess'))
+    await tableRef.value?.refresh()
+  } catch (e) {
+    message.error(translateError(e))
+    return false
+  }
+}
 </script>
 
 <template>
+  <div v-if="canMatrixView" style="display: flex; justify-content: flex-end; margin-bottom: 10px">
+    <n-space :size="6">
+      <n-button
+        size="small"
+        :type="viewMode === 'list' ? 'primary' : 'default'"
+        :secondary="viewMode !== 'list'"
+        @click="switchViewMode('list')"
+      >
+        <template #icon><AppIcon icon="ph:list-dashes-duotone" :size="15" /></template>
+        {{ t('role.viewList') }}
+      </n-button>
+      <n-button
+        size="small"
+        :type="viewMode === 'matrix' ? 'primary' : 'default'"
+        :secondary="viewMode !== 'matrix'"
+        @click="switchViewMode('matrix')"
+      >
+        <template #icon><AppIcon icon="ph:list-checks-duotone" :size="15" /></template>
+        {{ t('role.viewMatrix') }}
+      </n-button>
+    </n-space>
+  </div>
+
+  <RolePermissionMatrix
+    v-if="viewMode === 'matrix' && canMatrixView"
+    @dirty-change="(v) => (matrixDirty = v)"
+  />
+
   <ProTable
+    v-else
     ref="tableRef"
     :columns="columns"
     :fetcher="roleApi.page"
@@ -382,6 +467,33 @@ async function saveScope() {
       <n-form-item v-if="isCustom" :label="t('role.customOrgs')">
         <OrgTreeSelect v-model:value="scopeForm.customOrgIds" multiple :placeholder="t('role.customOrgsHint')" />
       </n-form-item>
+    </n-form>
+  </FormContainer>
+
+  <!-- 复制角色 -->
+  <FormContainer
+    v-model:show="showCopy"
+    :title="t('role.copyTitle')"
+    :width="480"
+    :on-confirm="saveCopy"
+    :confirm-text="t('common.confirm')"
+  >
+    <n-form :model="copyForm" label-placement="left" :label-width="110">
+      <n-form-item :label="t('role.copyName')">
+        <n-input v-model:value="copyForm.name" :placeholder="t('role.copyName')" :maxlength="64" />
+      </n-form-item>
+      <n-form-item :label="t('role.copyCode')">
+        <n-input v-model:value="copyForm.code" :placeholder="t('role.copyCode')" :maxlength="64" />
+      </n-form-item>
+      <n-form-item :label="t('role.copyMenus')">
+        <n-switch v-model:value="copyForm.copyMenus" />
+      </n-form-item>
+      <n-form-item :label="t('role.copyDataScope')">
+        <n-switch v-model:value="copyForm.copyDataScope" />
+      </n-form-item>
+      <div style="font-size: 12px; color: var(--n-text-color-3); padding-left: 4px">
+        {{ t('role.copyHint') }}
+      </div>
     </n-form>
   </FormContainer>
 </template>

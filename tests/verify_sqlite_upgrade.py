@@ -1,4 +1,4 @@
-"""Read-only comparison of a stopped pre-upgrade fixture and its 0.7.3 SQLite copy.
+"""Read-only comparison of a stopped pre-upgrade fixture and its 0.8.2 SQLite copy.
 
 python3 tests/verify_sqlite_upgrade.py old.db upgraded.db
 Does not replace MySQL deployment-dialect verification.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch, shallowRef, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { NButton, NSpace, NTag, NInput, NSelect, NDropdown, useMessage } from 'naive-ui'
 import { ProTable, type ProTableColumn } from 'tenon-naive-pro-table'
 import { useI18n } from 'vue-i18n'
@@ -7,6 +8,8 @@ import AppIcon from '@/components/AppIcon.vue'
 import StatusSwitch from '@/components/StatusSwitch/index.vue'
 import ButtonManager from './components/ButtonManager.vue'
 import MenuFormModal from './components/MenuFormModal.vue'
+import UnmountedRoutesImportModal from './components/UnmountedRoutesImportModal.vue'
+import SeedExportModal from './components/SeedExportModal.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { buildRoutesForModule } from '@/composables/useAuthMenu'
 import { useAuthStore } from '@/stores/auth'
@@ -15,11 +18,13 @@ import { translateError } from '@/utils/error'
 import { expandableIds, filterTree } from '@/utils/tree'
 import { MenuType, type MenuTreeNode, toMenuInput } from '@/types/menu'
 import type { ApiId, ModuleRow, PermissionRouteItem } from '@/types/api'
+import { findUnmountedRoutes } from './menuSeedTools'
 
 const { t } = useI18n()
 const message = useMessage()
 const { confirm } = useConfirm()
 const auth = useAuthStore()
+const router = useRouter()
 
 const loading = shallowRef(false)
 const tree = ref<MenuTreeNode[]>([])
@@ -176,6 +181,25 @@ const openButtons = (r: MenuTreeNode) => buttonMgrRef.value?.open({ id: r.id, ti
 /** 菜单/按钮增删改后:重拉树(刷新徽标)+ 重建壳层(即时反映授权/菜单变更)。表单弹窗与按钮弹窗共用。 */
 const reloadTree = () => Promise.all([load(), syncShell()])
 
+// ── 未挂载路由批量导入 & ISeedData 导出 ──────────────────────────
+const showImportModal = shallowRef(false)
+const showSeedModal = shallowRef(false)
+const seedRootNode = shallowRef<{ id: ApiId; title: string } | null>(null)
+const unmountedCount = computed(() => findUnmountedRoutes(routes.value, tree.value).length)
+const canImportUnmounted = computed(
+  () =>
+    auth.hasPerm('GET:/api/v1/sys/menu/routes') &&
+    (auth.hasPerm('POST:/api/v1/sys/menu/batch-add') || auth.hasPerm('POST:/api/v1/sys/menu/add')),
+)
+function openGlobalSeedExport() {
+  seedRootNode.value = null
+  showSeedModal.value = true
+}
+function openSubtreeSeedExport(r: MenuTreeNode) {
+  seedRootNode.value = { id: r.id, title: r.title }
+  showSeedModal.value = true
+}
+
 /** 删除:下拉菜单项不适合内联 popconfirm,走 useConfirm().confirm 的 dialog(它的设计用途)。 */
 const onDelete = (r: MenuTreeNode) =>
   confirm({
@@ -297,6 +321,9 @@ const columns: ProTableColumn<MenuTreeNode>[] = [
       h(NSpace, { size: 2, wrapItem: false, justify: 'center' }, () => {
         // 「更多」里两项各自按权限码保留;都无权时整个下拉不渲染,避免空触发器。
         const moreOptions = [
+          auth.hasPerm('GET:/api/v1/sys/rbac/insight/overview') &&
+            auth.hasPerm('GET:/api/v1/sys/rbac/insight/menu/{id}') && { key: 'inspect', label: t('menu.inspectMenu') },
+          auth.hasPerm('POST:/api/v1/sys/menu/add') && { key: 'exportSeed', label: t('menu.exportSubtreeSeed') },
           auth.hasPerm('POST:/api/v1/sys/menu/add') && { key: 'addChild', label: t('menu.addChild') },
           auth.hasPerm('DELETE:/api/v1/sys/menu/{id}') && { key: 'delete', label: t('common.delete') },
         ].filter(Boolean) as { key: string; label: string }[]
@@ -310,7 +337,14 @@ const columns: ProTableColumn<MenuTreeNode>[] = [
                 {
                   trigger: 'click',
                   options: moreOptions,
-                  onSelect: (key: string) => (key === 'addChild' ? menuFormRef.value?.openAdd(r.id) : onDelete(r)),
+                  onSelect: (key: string) => {
+                    if (key === 'inspect') {
+                      void router.push({ path: '/system/permission-insight', query: { focus: `menu:${String(r.id)}` } })
+                    } else if (key === 'exportSeed') {
+                      openSubtreeSeedExport(r)
+                    } else if (key === 'addChild') menuFormRef.value?.openAdd(r.id)
+                    else onDelete(r)
+                  },
                 },
                 () => h(NButton, { size: 'small', quaternary: true }, () => t('common.more')),
               )
@@ -353,6 +387,14 @@ const columns: ProTableColumn<MenuTreeNode>[] = [
           </template>
           {{ allExpanded ? t('common.collapseAll') : t('common.expandAll') }}
         </n-button>
+        <n-button v-if="canImportUnmounted" @click="showImportModal = true">
+          <template #icon><AppIcon icon="ph:plug-charging" :size="16" /></template>
+          {{ t('menu.importUnmounted') }}{{ unmountedCount > 0 ? ` (${unmountedCount})` : '' }}
+        </n-button>
+        <n-button v-auth="'POST:/api/v1/sys/menu/add'" @click="openGlobalSeedExport">
+          <template #icon><AppIcon icon="ph:code" :size="16" /></template>
+          {{ t('menu.exportSeed') }}
+        </n-button>
         <n-button v-auth="'POST:/api/v1/sys/menu/add'" type="primary" @click="menuFormRef?.openAdd(0)">
           <template #icon><AppIcon icon="ph:plus" :size="16" /></template>{{ t('common.add') }}
         </n-button>
@@ -369,6 +411,16 @@ const columns: ProTableColumn<MenuTreeNode>[] = [
     />
 
     <ButtonManager ref="buttonMgrRef" :tree="tree" :routes="routes" :app-prefix="currentAppPrefix" @changed="reloadTree" />
+    <UnmountedRoutesImportModal v-model:show="showImportModal" :tree="tree" :routes="routes" @imported="reloadTree" />
+    <SeedExportModal
+      v-model:show="showSeedModal"
+      :tree="tree"
+      :modules="modules"
+      :module-filter="moduleFilter"
+      :all-modules-sentinel="ALL_MODULES"
+      :unassigned-sentinel="UNASSIGNED"
+      :root-node="seedRootNode"
+    />
   </div>
 </template>
 
