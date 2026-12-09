@@ -6,7 +6,7 @@
 - TenonAdmin source: tag `v0.8.2`, commit `a92759053d6acd41d2e7116416a68ee947eb14da`
 - README bootstrap template artifact: `TenonAdmin.Templates@0.8.2` (published against the same source commit; not a runtime dependency)
 - Frontend: Vue runtime, shared components (`ImageUpload`, `RichTextEditor`/`RichTextView`, `RegionCascader`, `SensitiveText`, `CopyText`), system governance (`permission-insight`, role matrix & clone, multi-org/expiring roles/sensitive reveal, unmounted route import/seed export), `0.8.1` job UI, and workflow changes extracted from fixed `v0.8.2`, merged with consumer CRM (enhanced with `/crm/showcase` demo page and `SensitiveText` customer phone masking), quick login, redesigned brand mark (`tenon-mark.png`), Phosphor/Lucide icons, and loopback proxy/tooling; API schema generated from this consumer
-- Public demo: `0.7.3`, deployed 2026-10-26 from the validated working-tree snapshot based on consumer `005ee73c26945f5ec8e12ce999afcdd7b83bca50`; source archive SHA-256 `a66573326a6d5b2a3f5984080fce404758080416467a976ace4b67dbd7f849f1`; see [deployment evidence](deployment-tenonadmin-0.7.3.md) (`0.8.2` is validated locally and not yet deployed)
+- Public demo: `0.8.2`, deployed 2026-12-09 UTC from `eb07c5dc6591f1df0487b9ef9ad08ca2f5e758af` (MySQL dump SHA-256 `f7e08bb5e11d61f03766f21d6d58b362e80738715463baeb562307a623d9dde9`); see [0.8.2 deployment evidence](deployment-tenonadmin-0.8.2.md) (superseding [0.7.3](deployment-tenonadmin-0.7.3.md))
 
 P0 was first validated against `0.3.0`; later bumps: [v0.3.1](v0.3.1-revalidation.md), [v0.3.2](v0.3.2-upgrade.md), [v0.3.3](v0.3.3-upgrade.md), [v0.5.0](v0.5.0-upgrade.md) (Excel + customer import/export dry-run), **[v0.6.0](v0.6.0-upgrade.md)** (QA36 delegation, scoped user/org lists, job catalog, frontend re-extract).
 
@@ -226,7 +226,7 @@ was executed.
   exhausted by existing processes on the machine.
 ## 0.8.2 Stable Consumer Upgrade And Interactive Showcase
 
-Status: locally validated on 2026-12-09. No remote push or public deployment was executed.
+Status: locally validated and deployed to <https://tenonadmin.52moyu.net> on 2026-12-09. Details: [0.8.2 upgrade record](upgrade-tenonadmin-0.8.2.md) and [0.8.2 deployment record](deployment-tenonadmin-0.8.2.md).
 
 - Pin `TenonAdmin`, `TenonAdmin.Excel`, and `TenonAdmin.Workflow` to NuGet `0.8.2` (`Tenon-Net/TenonAdmin` tag `v0.8.2`, commit `a92759053d6acd41d2e7116416a68ee947eb14da`). Optional `TenonAdmin.Integration` remains omitted.
 - Extend consumer seeds cleanly: `CrmMenuSeed.ComponentShowcasePageMenuId = 1009` (`/crm/showcase`, `crm/showcase/index`) appended to `CrmRoleMenuSeed` (`2008`/`2028`/`2048`), and `0.8.2` built-in system governance IDs `158..167` appended to `CrmHqAdminSystemMenuSeed` (`1100+`). Existing IDs stay unchanged.

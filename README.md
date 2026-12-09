@@ -82,7 +82,7 @@ The public deploy additionally turns on `CrmDemo:ReadOnly` (`DemoReadOnlyFilter`
 
 Locally `ReadOnly` defaults to `false`, so all four accounts (super admin included) really can add, edit and delete; set `ImportDryRun` to `false` as well and import writes for real.
 
-## Approval workflow & new-feature showcase (local consumer capability)
+## Approval workflow & new-feature showcase
 
 The host registers `TenonAdmin.Workflow@0.8.2`, and Vue includes definition/designer, start, todo, CC, mine, done, monitor and delegation pages. Framework menu ownership stays unchanged: governance in **System**, employee approval in **Business**; CRM remains module `1000`.
 
@@ -90,15 +90,13 @@ The CRM module adds **Components & Feature Showcase** (`/crm/showcase`, visible 
 - **Business components & masking**: `ImageUpload` (Canvas circle/16:9 crop, lightbox, reorder), `RichTextEditor` / `RichTextView` (offline TipTap 3 + interactive DOMPurify XSS payload test), `RegionCascader` (offline `@vant/area-data` 2/3-level picker), and `SensitiveText` / `CopyText` (controlled reveal & copy; the customer list `Phone` column also uses `SensitiveText`).
 - **System governance pages (direct shortcuts on `/crm/showcase` for `总部管理员`)**: Permission Insight (`/system/permission-insight`), Role Permission Matrix & Clone, multi-org/expiring roles & audited reveal, unmounted route import & `SysMenu` seed export, plus `0.8.1` job log modes and monitoring.
 
-Grant workflow menus to separate local roles as needed; the public trial accounts get **no new workflow grants**. `CrmDemo:ReadOnly` also blocks workflow writes. The isolated human-approval validation is not customer-change approval; the local `0.8.2` upgrade has not yet been deployed to the live demo (which continues running `0.7.3` with its existing read-only policy; see the [0.7.3 deployment record](docs/deployment-tenonadmin-0.7.3.md)). See the [0.8.2 upgrade evidence and local validation commands](docs/upgrade-tenonadmin-0.8.2.md).
+Grant workflow menus to separate local roles as needed; the public trial accounts get **no new workflow grants**. `CrmDemo:ReadOnly` also blocks workflow writes. See the [0.8.2 upgrade record](docs/upgrade-tenonadmin-0.8.2.md) and [0.8.2 public deployment record](docs/deployment-tenonadmin-0.8.2.md).
 
 The `0.7.0` ordinary-manager permission blocker is fixed by the published `0.7.1`+ packages and matching Vue permission checks. Ordinary-manager design/assignment/publishing has been revalidated locally; see the upgrade record for the complete acceptance boundary.
 
 ## 📌 Version alignment
 
-Currently pinned to the stable `0.8.2` release: `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` `0.8.2` on NuGet, source tag `v0.8.2`; shared components, system governance, workflow pages and required shared changes migrated from `Tenon-Net/TenonAdmin/web#v0.8.2` onto the existing Vue app (CRM, login, branding and tooling retained). Upgrade notes: [v0.8.2 upgrade record](docs/upgrade-tenonadmin-0.8.2.md).
-
-The public demo still runs `0.7.3`, deployed on 2026-10-26; see the [deployment record](docs/deployment-tenonadmin-0.7.3.md).
+Currently pinned to the stable `0.8.2` release: `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` `0.8.2` on NuGet, source tag `v0.8.2`; shared components, system governance, workflow pages and required shared changes migrated from `Tenon-Net/TenonAdmin/web#v0.8.2` onto the existing Vue app (CRM, login, branding and tooling retained). Notes: [v0.8.2 upgrade record](docs/upgrade-tenonadmin-0.8.2.md) and [v0.8.2 deployment record](docs/deployment-tenonadmin-0.8.2.md) (the live demo switched to `0.8.2` on 2026-12-09).
 
 The version in `tenon-example.csproj` must match that paragraph exactly. Every kernel release gets bumped and re-verified here — this repo doubles as the kernel's permanent integration canary, and a canary running an old version isn't in the cage.
 
