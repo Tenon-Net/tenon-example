@@ -8,10 +8,10 @@
 
   <ItemGroup>
     <!-- 元包:一引全栈(Core + SqlSugar + Services + AspNetCore)。 -->
-    <PackageReference Include="TenonAdmin" Version="0.8.2" />
+    <PackageReference Include="TenonAdmin" Version="0.8.3" />
     <!-- 可选卫星:xlsx 导入导出 codec;不装则 46001。 -->
-    <PackageReference Include="TenonAdmin.Excel" Version="0.8.2" />
-    <PackageReference Include="TenonAdmin.Workflow" Version="0.8.2" />
+    <PackageReference Include="TenonAdmin.Excel" Version="0.8.3" />
+    <PackageReference Include="TenonAdmin.Workflow" Version="0.8.3" />
   </ItemGroup>
 
   <!-- tests/ 是独立测试工程(自己的 .csproj),不并入本项目的隐式 Compile 通配。 -->

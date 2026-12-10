@@ -84,7 +84,7 @@ dev サーバーが API と OpenAPI コントラクトを `http://localhost:5100
 
 ## 承認ワークフローと新機能ショーケース
 
-ホストに `TenonAdmin.Workflow@0.8.2` を登録し、Vue に定義/デザイナー、申請、未処理、CC、自分の申請、処理済み、監視、長期委任の画面を備えています。フレームワークのメニュー所属を維持します：管理は **System**、社員の承認は **Business**、CRM は引き続きモジュール `1000` です。
+ホストに `TenonAdmin.Workflow@0.8.3` を登録し、Vue に定義/デザイナー、申請、未処理、CC、自分の申請、処理済み、監視、長期委任の画面を備えています。フレームワークのメニュー所属を維持します：管理は **System**、社員の承認は **Business**、CRM は引き続きモジュール `1000` です。
 
 CRM モジュールには **组件与特性演示（`/crm/showcase`、体験用 3 アカウントすべてで利用可能、読み取り専用デモ向けにローカルサンドボックスモードを搭載）** を追加し、`0.8.1`–`0.8.2` の新機能を体験できます：
 - **業務コンポーネント＆マスク**：`ImageUpload`（Canvas 円形/16:9 トリミング・ライトボックス・並び替え）、`RichTextEditor` / `RichTextView`（オフライン TipTap 3 ＋ DOMPurify XSS ペイロード検証）、`RegionCascader`（オフライン `@vant/area-data` 2/3 階層選択）、`SensitiveText` / `CopyText`（制御付き開示＆コピー、顧客一覧の連絡先列にも適用）。
@@ -96,7 +96,7 @@ CRM モジュールには **组件与特性演示（`/crm/showcase`、体験用 
 
 ## 📌 バージョン整合
 
-現在は安定版 `0.8.2` に固定しています。NuGet の `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` が `0.8.2`、ソースは tag `v0.8.2`；共通コンポーネント・システム管理・ワークフロー画面と必要な共通差分を `Tenon-Net/TenonAdmin/web#v0.8.2` から既存 Vue アプリへ移行（CRM・クイックログイン・ブランド・ツールチェーンを維持）。詳細は [v0.8.2 アップグレード記録](docs/upgrade-tenonadmin-0.8.2.md) と [v0.8.2 デプロイ記録](docs/deployment-tenonadmin-0.8.2.md) を参照してください（公開デモは 2026-12-09 に `0.8.2` へ切替済み）。
+現在は安定版 `0.8.3` に固定しています。NuGet の `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` が `0.8.3`、ソースは tag `v0.8.3`；共通コンポーネント・システム管理・ワークフロー画面と必要な共通差分を `Tenon-Net/TenonAdmin/web#v0.8.2` から既存 Vue アプリへ移行（`0.8.3` はバックエンドのパッチリリースで OpenAPI 契約とフロントエンドは同一、CRM・クイックログイン・ブランド・ツールチェーンを維持）。詳細は [v0.8.2 アップグレード記録](docs/upgrade-tenonadmin-0.8.2.md) と [v0.8.2 デプロイ記録](docs/deployment-tenonadmin-0.8.2.md) を参照してください（公開デモは 2026-12-09 に `0.8.2` へ切替済み）。
 
 `tenon-example.csproj` のバージョンは、この段落と厳密に一致していなければなりません。カーネルがリリースされるたびにここも上げて検証し直します——このリポジトリはカーネルの常設インテグレーションカナリアも兼ねており、バージョンが古いカナリアは籠に入っていないのと同じだからです。
 
@@ -104,13 +104,13 @@ CRM モジュールには **组件与特性演示（`/crm/showcase`、体験用 
 以下は新しい空のディレクトリ専用です。このアプリのカスタマイズ済み `web/` を上書きしないでください。ワークフローには検証記録に記載したホスト登録も必要です。
 
 ```powershell
-dotnet new install TenonAdmin.Templates@0.8.2
+dotnet new install TenonAdmin.Templates@0.8.3
 dotnet new tenon-app --output tenon-example
 Set-Location tenon-example
-dotnet add package TenonAdmin --version 0.8.2
-dotnet add package TenonAdmin.Excel --version 0.8.2
-dotnet add package TenonAdmin.Workflow --version 0.8.2
-npx degit Tenon-Net/TenonAdmin/web#v0.8.2 web
+dotnet add package TenonAdmin --version 0.8.3
+dotnet add package TenonAdmin.Excel --version 0.8.3
+dotnet add package TenonAdmin.Workflow --version 0.8.3
+npx degit Tenon-Net/TenonAdmin/web#v0.8.3 web
 ```
 
 あとは上の 2 節に従ってください。段階ごとの実装記録、検証エビデンス、消費者としてハマった点の一覧はすべて `docs/` にあります。

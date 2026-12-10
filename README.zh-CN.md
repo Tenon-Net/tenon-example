@@ -84,7 +84,7 @@ dev server 会把 API 和 OpenAPI 契约代理到 `http://localhost:5100`。`npm
 
 ## 审批工作流与新特性演示
 
-宿主接入 `TenonAdmin.Workflow@0.8.2`，Vue 包含定义/设计器、发起、待办、抄送、我发起的、我已办的、监控与长期委托页面。沿用框架菜单归属：治理在**系统**、员工审批在**业务中心**；CRM 仍为模块 `1000`。
+宿主接入 `TenonAdmin.Workflow@0.8.3`，Vue 包含定义/设计器、发起、待办、抄送、我发起的、我已办的、监控与长期委托页面。沿用框架菜单归属：治理在**系统**、员工审批在**业务中心**；CRM 仍为模块 `1000`。
 
 CRM 模块新增 **组件与特性演示**（`/crm/showcase`，三个试用账号均可见，演示模式只读下提供本地沙盒交互），集中展示 `0.8.1`–`0.8.2` 新特性：
 - **业务组件与脱敏**：`ImageUpload`（纯 Canvas 圆形/16:9 裁剪、灯箱与排序）、`RichTextEditor` / `RichTextView`（离线 TipTap 3 + DOMPurify XSS 测试）、`RegionCascader`（离线 `@vant/area-data` 二/三级联动）、`SensitiveText` / `CopyText`（受控揭敏与行内复制；客户列表联系电话列也已接入 `SensitiveText`）。
@@ -96,7 +96,7 @@ CRM 模块新增 **组件与特性演示**（`/crm/showcase`，三个试用账�
 
 ## 📌 版本对齐
 
-当前锁定在稳定版 `0.8.2`：NuGet 上的 `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` 都是 `0.8.2`，对应源码 tag `v0.8.2`；共享组件、系统治理与工作流页面及必要公共差异从 `Tenon-Net/TenonAdmin/web#v0.8.2` 迁入现有 Vue 应用，保留 CRM、快捷登录、品牌与工具链。升级与部署记录见 [v0.8.2 升级记录](docs/upgrade-tenonadmin-0.8.2.md) 与 [v0.8.2 部署记录](docs/deployment-tenonadmin-0.8.2.md)（公开演示已于 2026-12-09 切换至 `0.8.2`）。
+当前锁定在稳定版 `0.8.3`：NuGet 上的 `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` 都是 `0.8.3`，对应源码 tag `v0.8.3`；共享组件、系统治理与工作流页面及必要公共差异自 `Tenon-Net/TenonAdmin/web#v0.8.2` 迁入现有 Vue 应用（`0.8.3` 为后端精度修复补丁版，OpenAPI 契约与前端运行时保持一致），保留 CRM、快捷登录、品牌与工具链。升级与部署记录见 [v0.8.2 升级记录](docs/upgrade-tenonadmin-0.8.2.md) 与 [v0.8.2 部署记录](docs/deployment-tenonadmin-0.8.2.md)（公开演示已于 2026-12-09 切换至 `0.8.2`）。
 
 `tenon-example.csproj` 里的版本号必须和上面这段严格一致。内核每发一个版本，这里跟着 bump 一次并重验一遍——这个仓库同时也是内核的永久集成金丝雀，版本落后就等于金丝雀没在笼子里。
 
@@ -104,13 +104,13 @@ CRM 模块新增 **组件与特性演示**（`/crm/showcase`，三个试用账�
 以下命令只在新的空目录执行，禁止覆盖本应用定制的 `web/`；工作流还需要升级记录中的宿主注册。
 
 ```powershell
-dotnet new install TenonAdmin.Templates@0.8.2
+dotnet new install TenonAdmin.Templates@0.8.3
 dotnet new tenon-app --output tenon-example
 Set-Location tenon-example
-dotnet add package TenonAdmin --version 0.8.2
-dotnet add package TenonAdmin.Excel --version 0.8.2
-dotnet add package TenonAdmin.Workflow --version 0.8.2
-npx degit Tenon-Net/TenonAdmin/web#v0.8.2 web
+dotnet add package TenonAdmin --version 0.8.3
+dotnet add package TenonAdmin.Excel --version 0.8.3
+dotnet add package TenonAdmin.Workflow --version 0.8.3
+npx degit Tenon-Net/TenonAdmin/web#v0.8.3 web
 ```
 
 然后照上面「跑起来」两节走。分阶段的实现记录、验证证据和踩坑清单都在 `docs/`。

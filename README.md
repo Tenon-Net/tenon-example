@@ -84,7 +84,7 @@ Locally `ReadOnly` defaults to `false`, so all four accounts (super admin includ
 
 ## Approval workflow & new-feature showcase
 
-The host registers `TenonAdmin.Workflow@0.8.2`, and Vue includes definition/designer, start, todo, CC, mine, done, monitor and delegation pages. Framework menu ownership stays unchanged: governance in **System**, employee approval in **Business**; CRM remains module `1000`.
+The host registers `TenonAdmin.Workflow@0.8.3`, and Vue includes definition/designer, start, todo, CC, mine, done, monitor and delegation pages. Framework menu ownership stays unchanged: governance in **System**, employee approval in **Business**; CRM remains module `1000`.
 
 The CRM module adds **Components & Feature Showcase** (`/crm/showcase`, visible to all three trial accounts, with a local sandbox toggle for read-only demos) highlighting `0.8.1`–`0.8.2` features:
 - **Business components & masking**: `ImageUpload` (Canvas circle/16:9 crop, lightbox, reorder), `RichTextEditor` / `RichTextView` (offline TipTap 3 + interactive DOMPurify XSS payload test), `RegionCascader` (offline `@vant/area-data` 2/3-level picker), and `SensitiveText` / `CopyText` (controlled reveal & copy; the customer list `Phone` column also uses `SensitiveText`).
@@ -96,7 +96,7 @@ The `0.7.0` ordinary-manager permission blocker is fixed by the published `0.7.1
 
 ## 📌 Version alignment
 
-Currently pinned to the stable `0.8.2` release: `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` `0.8.2` on NuGet, source tag `v0.8.2`; shared components, system governance, workflow pages and required shared changes migrated from `Tenon-Net/TenonAdmin/web#v0.8.2` onto the existing Vue app (CRM, login, branding and tooling retained). Notes: [v0.8.2 upgrade record](docs/upgrade-tenonadmin-0.8.2.md) and [v0.8.2 deployment record](docs/deployment-tenonadmin-0.8.2.md) (the live demo switched to `0.8.2` on 2026-12-09).
+Currently pinned to the stable `0.8.3` release: `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` `0.8.3` on NuGet, source tag `v0.8.3`; shared components, system governance, workflow pages and required shared changes migrated from `Tenon-Net/TenonAdmin/web#v0.8.2` onto the existing Vue app (with the `0.8.3` backend patch release keeping the same `0.8.2` OpenAPI contract and frontend runtime, CRM, login, branding and tooling retained). Notes: [v0.8.2 upgrade record](docs/upgrade-tenonadmin-0.8.2.md) and [v0.8.2 deployment record](docs/deployment-tenonadmin-0.8.2.md) (the live demo switched to `0.8.2` on 2026-12-09).
 
 The version in `tenon-example.csproj` must match that paragraph exactly. Every kernel release gets bumped and re-verified here — this repo doubles as the kernel's permanent integration canary, and a canary running an old version isn't in the cage.
 
@@ -104,13 +104,13 @@ Bootstrap artifacts only (the template does not wire CRM or workflow; clone this
 Run these only in a new empty directory, never over this consumer's customized `web/`. Workflow still needs the host registrations documented in the upgrade record.
 
 ```powershell
-dotnet new install TenonAdmin.Templates@0.8.2
+dotnet new install TenonAdmin.Templates@0.8.3
 dotnet new tenon-app --output tenon-example
 Set-Location tenon-example
-dotnet add package TenonAdmin --version 0.8.2
-dotnet add package TenonAdmin.Excel --version 0.8.2
-dotnet add package TenonAdmin.Workflow --version 0.8.2
-npx degit Tenon-Net/TenonAdmin/web#v0.8.2 web
+dotnet add package TenonAdmin --version 0.8.3
+dotnet add package TenonAdmin.Excel --version 0.8.3
+dotnet add package TenonAdmin.Workflow --version 0.8.3
+npx degit Tenon-Net/TenonAdmin/web#v0.8.3 web
 ```
 
 Then follow the two sections above. Staged implementation records, verification evidence, and the list of things that bit us as a consumer all live in `docs/`.

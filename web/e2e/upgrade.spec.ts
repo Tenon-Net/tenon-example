@@ -55,7 +55,7 @@ for (const skin of ['light-brand', 'product']) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript((value) => localStorage.setItem('login-skin', value), skin)
     await page.goto('/login')
-    await expect(page.locator('body')).toContainText('v0.8.2')
+    await expect(page.locator('body')).toContainText('v0.8.3')
     await expect(page.locator('.lf-trial-btn')).toHaveCount(3)
     await expect(page.locator('.lf-trial')).not.toContainText('superAdmin')
     const overflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
