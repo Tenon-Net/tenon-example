@@ -96,7 +96,7 @@ CRM モジュールには **组件与特性演示（`/crm/showcase`、体験用 
 
 ## 📌 バージョン整合
 
-現在は安定版 `0.8.3` に固定しています。NuGet の `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` が `0.8.3`、ソースは tag `v0.8.3`；共通コンポーネント・システム管理・ワークフロー画面と必要な共通差分を `Tenon-Net/TenonAdmin/web#v0.8.2` から既存 Vue アプリへ移行（`0.8.3` はバックエンドのパッチリリースで OpenAPI 契約とフロントエンドは同一、CRM・クイックログイン・ブランド・ツールチェーンを維持）。詳細は [v0.8.2 アップグレード記録](docs/upgrade-tenonadmin-0.8.2.md) と [v0.8.2 デプロイ記録](docs/deployment-tenonadmin-0.8.2.md) を参照してください（公開デモは 2026-12-09 に `0.8.2` へ切替済み）。
+現在は安定版 `0.8.3` に固定しています。NuGet の `TenonAdmin` / `TenonAdmin.Excel` / `TenonAdmin.Workflow` / `TenonAdmin.Templates` が `0.8.3`、ソースは tag `v0.8.3`；共通コンポーネント・システム管理・ワークフロー画面と必要な共通差分を `Tenon-Net/TenonAdmin/web#v0.8.2` から既存 Vue アプリへ移行（`0.8.3` はバックエンドのパッチリリースで OpenAPI 契約とフロントエンドは同一、CRM・クイックログイン・ブランド・ツールチェーンを維持）。詳細は [v0.8.2 アップグレード記録](docs/upgrade-tenonadmin-0.8.2.md) と [v0.8.2 デプロイ記録](docs/deployment-tenonadmin-0.8.2.md) を参照してください（公開デモは 2026-12-11 に `0.8.3` へ切替済み）。
 
 `tenon-example.csproj` のバージョンは、この段落と厳密に一致していなければなりません。カーネルがリリースされるたびにここも上げて検証し直します——このリポジトリはカーネルの常設インテグレーションカナリアも兼ねており、バージョンが古いカナリアは籠に入っていないのと同じだからです。
 
